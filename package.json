@@ -1,0 +1,10 @@
+{
+  "name": "efcsys-precos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tabela de preços e calculadora de projetos da EFCsys (PWA offline, uso pessoal)",
+  "type": "module",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "engines": { "node": ">=20" }
+}
