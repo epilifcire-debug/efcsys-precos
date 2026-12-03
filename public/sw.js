@@ -1,6 +1,6 @@
-// Funciona offline: guarda o app no aparelho e serve do cache.
+// Guarda as telas do app no aparelho (abre sem internet; os dados vêm da última cópia).
 // Ao publicar uma versão nova, troque CACHE (ex.: precos-v1.0.1).
-const CACHE = "precos-v1.0.0";
+const CACHE = "precos-v1.1.0";
 const ARQUIVOS = ["./", "index.html", "erro.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -17,7 +17,9 @@ self.addEventListener("activate", (e) => {
 
 // Rede primeiro (pega a versão nova quando há internet); sem internet, usa o cache.
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  // A API (dados, login, PDFs) nunca passa pelo cache.
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/health") return;
   e.respondWith(
     fetch(e.request)
       .then((r) => {

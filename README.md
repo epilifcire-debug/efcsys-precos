@@ -1,30 +1,43 @@
 # Preços · EFCsys
 
-Tabela de preços e calculadora de projetos da EFCsys. PWA instalável no celular, funciona offline.
-Uso pessoal: **mantenha este repositório privado**.
+Tabela de preços, calculadora, clientes e **contratos** da EFCsys. PWA instalável no celular, com login (só você).
 
 ## O que tem
-- **Calcular:** escolhe o tipo de projeto, horas, valor-hora, desconto de primeiro cliente e custos de hospedagem.
-  Mostra desenvolvimento, mensalidade sugerida e total do 1º ano, e copia um resumo de proposta.
-- **Tabela:** tipos de projeto com faixas de horas, desenvolvimento e mensalidade (valores de programador júnior).
-- **Clientes:** o que foi cobrado de cada cliente e o total de mensalidades ativas.
-- **Ajustes:** valor-hora, custos mensais, backup (exportar/importar) e PIN do aparelho.
+- **Calcular:** tipo de projeto, horas, valor-hora, desconto de primeiro cliente e custos de hospedagem → desenvolvimento, mensalidade e total do 1º ano. Botão para gerar contrato com esses valores.
+- **Tabela:** tipos de projeto com faixas de horas, desenvolvimento e mensalidade (valores de programador júnior), editáveis.
+- **Clientes:** o que foi cobrado de cada um, dados para contrato e total de mensalidades ativas.
+- **Contratos:** gera o PDF do contrato de prestação de serviços; você e o cliente assinam no gov.br; você sobe o PDF assinado e o contrato fica como Assinado (não pode mais ser editado).
+- **Ajustes:** seus dados (aparecem no contrato), valor-hora, padrões do contrato e custos.
 
-## Onde ficam os dados
-Tudo o que você edita fica salvo **só no aparelho** (armazenamento do navegador). Nada vai para servidor.
-Os valores de referência do código (`PADRAO` em `public/index.html`) aparecem para quem abrir o endereço;
-nomes de clientes e valores fechados ficam só no seu celular. Faça backup em Ajustes → Exportar backup.
+## Assinatura pelo gov.br
+O gov.br não libera integração automática para apps particulares, então o fluxo é:
+1. Baixe o PDF do contrato no app.
+2. Assine em https://assinador.iti.br (conta gov.br prata ou ouro) e baixe o PDF assinado.
+3. Envie esse PDF ao cliente (botão de WhatsApp no app). Ele assina o mesmo arquivo e devolve.
+4. Suba o PDF com as duas assinaturas no app.
+
+> O texto do contrato (`src/contrato.js`) é um modelo de referência. Revise com um advogado antes de usar.
 
 ## Publicar na Shard Cloud
-1. Crie a aplicação a partir deste repositório (branch `main`), runtime Node, arquivo principal `index.js`, memória mínima.
-2. Não há variáveis obrigatórias (veja `.env.example`).
-3. Abra o endereço no celular e use "Adicionar à tela inicial" / "Instalar app".
+1. Crie um **banco Postgres** na Shard e copie o endereço de conexão.
+2. No seu PC, gere a senha: `node scripts/gerar-senha.js "sua senha forte"` → copie `ADMIN_SENHA_HASH` e `SESSION_SECRET`.
+3. Crie a aplicação **Node** a partir deste repositório (branch `main`), arquivo principal `index.js`.
+4. Cadastre as variáveis do `.env.example` no painel (nunca no repositório).
+5. As tabelas são criadas sozinhas na primeira execução. Teste `/health`.
+6. Abra no celular, entre e toque em **Instalar app**.
+
+## Dados
+Tudo fica no Postgres. O celular guarda uma cópia da última consulta para abrir sem internet (só leitura).
+Em Ajustes → Exportar cópia (JSON) você baixa um backup.
 
 ## Nova versão
-Troque `VERSAO` em `public/index.html` e `CACHE` em `public/sw.js` (ex.: `v1.0.1` / `precos-v1.0.1`) antes do push.
+Atualize `VERSAO` em `index.js` e `public/index.html`, e `CACHE` em `public/sw.js`.
 
 ## Rodar no PC
-`node index.js` e abra http://localhost (ou `PORT=3000 node index.js`).
+```
+npm install
+DATABASE_URL=... DATABASE_SSL=false ADMIN_USUARIO=eric ADMIN_SENHA_HASH=... SESSION_SECRET=... PORT=3000 node index.js
+```
 
 ---
 by: efcsys · https://www.efcsys.com

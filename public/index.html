@@ -34,6 +34,13 @@
   .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
   button { font: inherit; cursor: pointer; border-radius: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line);
     background: var(--surface-2); color: var(--text); }
+  a.btn { display: inline-flex; align-items: center; text-decoration: none; border-radius: 10px; min-height: 44px; padding: 0 16px;
+    border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 15px; }
+  a.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details summary { list-style-position: inside; }
+  nav.tabs button span { font-size: 11px; }
+  button:disabled { opacity: .6; cursor: default; }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   button.ghost { background: transparent; }
   button.danger { color: var(--danger); background: transparent; }
@@ -61,7 +68,7 @@
   .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 94%, transparent);
-    border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px calc(6px + var(--safe-b)); z-index: 5; }
+    border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px calc(6px + var(--safe-b)); z-index: 5; }
   nav.tabs button { background: transparent; border: 0; color: var(--muted); font-size: 12px; min-height: 52px; display: grid; place-items: center; gap: 2px; }
   nav.tabs button svg { width: 20px; height: 20px; }
   nav.tabs button[aria-selected="true"] { color: var(--accent); }
@@ -70,7 +77,8 @@
   .sign a { color: var(--muted); text-decoration: none; }
   .sign a:hover { color: var(--text); }
   .ver { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
-  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 16px; width: min(560px, 94vw); padding: 18px; }
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 16px; width: min(560px, 94vw); max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; padding: 18px; }
+  dialog legend { font-weight: 600; color: var(--accent); }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   .lock { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
   .lock .card { width: min(360px, 100%); text-align: center; }
@@ -87,114 +95,129 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const VERSAO = "v1.0.0";
-const CHAVE = "efcsys-precos:v1";
+const VERSAO = "v1.1.0";
+const CACHE_LOCAL = "efcsys-precos:copia";
 
-/* Valores de referência para programador júnior (ajuste na aba Ajustes).
-   Valor do desenvolvimento = horas × valor-hora (mínimo × mínimo até máximo × máximo). */
-const PADRAO = {
-  config: { horaMin: 50, horaMax: 80, horaPadrao: 60, descontoPrimeiro: 40, horasSuporteMes: 2 },
-  custos: [
-    { id: "c1", nome: "Shard Cloud (parte do plano por app)", valor: 40 },
-    { id: "c2", nome: "Supabase (plano grátis; Pro ~US$ 25)", valor: 0 },
-    { id: "c3", nome: "Domínio / subdomínio efcsys", valor: 0 },
-    { id: "c4", nome: "Servidor do bot (Oracle grátis)", valor: 0 },
-  ],
-  tipos: [
-    { id: "t1", nome: "Página de link na bio / personal", exemplo: "Personal Waleska", horasMin: 20, horasMax: 30, mensalMin: 100, mensalMax: 150, inclui: "Página única, agenda de horários, botão de WhatsApp, captação de contatos" },
-    { id: "t2", nome: "Site institucional / landing page", exemplo: "Portfólio EFCsys", horasMin: 15, horasMax: 35, mensalMin: 80, mensalMax: 150, inclui: "Até 5 seções, formulário de contato, SEO básico, domínio" },
-    { id: "t3", nome: "Joguinho web (PWA)", exemplo: "Precaju O Jogo", horasMin: 30, horasMax: 60, mensalMin: 50, mensalMax: 150, inclui: "1 jogo, ranking com login, instalável no celular, hospedagem estática" },
-    { id: "t4", nome: "Bot de WhatsApp", exemplo: "Bot do Wine / PointBot", horasMin: 25, horasMax: 50, mensalMin: 150, mensalMax: 300, inclui: "Conexão por QR Code, avisos e confirmações automáticas, painel de status" },
-    { id: "t5", nome: "Robô de automação web", exemplo: "bot.adm, AcheTickets, PCD", horasMin: 20, horasMax: 50, mensalMin: 100, mensalMax: 250, inclui: "Login no site, coleta ou preenchimento automático, relatório do que foi feito" },
-    { id: "t6", nome: "App de reservas de áreas comuns (condomínio)", exemplo: "Port Saint John", horasMin: 60, horasMax: 100, mensalMin: 250, mensalMax: 500, inclui: "Reservas por área e dia, aprovação da síndica, avisos no WhatsApp, painel adm" },
-    { id: "t7", nome: "Sistema de gestão de academia / estúdio", exemplo: "Wine Barbell Club", horasMin: 150, horasMax: 200, mensalMin: 300, mensalMax: 500, inclui: "Planos, pagamentos, reservas de aulas, eventos, painel, bot de WhatsApp" },
-    { id: "t8", nome: "Sistema de gestão de eventos", exemplo: "Cortesias, Agenda de Artistas, EVENTOID", horasMin: 60, horasMax: 120, mensalMin: 200, mensalMax: 400, inclui: "Cadastros, perfis de acesso, relatórios, exportação, painel adm" },
-    { id: "t9", nome: "Migração para fora do Lovable", exemplo: "Migração dos apps", horasMin: 15, horasMax: 40, mensalMin: 0, mensalMax: 0, inclui: "Código no GitHub, deploy na Shard, banco no Supabase, domínio" },
-  ],
-  clientes: [],
-  pin: null,
-};
-
-let estado = carregar();
+let estado = null;          // dados vindos do servidor
+let somenteLeitura = false; // sem internet: mostra a última cópia
 let aba = "calc";
+let calc = null;
 
-function carregar() {
-  try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE) || "null");
-    if (salvo && salvo.tipos) return { ...structuredClone(PADRAO), ...salvo, config: { ...PADRAO.config, ...salvo.config } };
-  } catch {}
-  return structuredClone(PADRAO);
-}
-function salvar() {
-  try { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
-  catch { aviso("Não foi possível salvar neste aparelho."); }
-}
+/* ---------- utilitários ---------- */
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-const num = (v) => { const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+const brl2 = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const num = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const id = () => Math.random().toString(36).slice(2, 9);
+const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^\w-]/g, "");
+const hojeISO = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 const custoInfra = () => estado.custos.reduce((s, c) => s + num(c.valor), 0);
-function aviso(t) { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(aviso.t); aviso.t = setTimeout(() => el.classList.remove("show"), 2200); }
-
-async function hash(t) {
-  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("efcsys:" + t));
-  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-}
-
-const ICONES = {
-  calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4"/></svg>',
-  tabela: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>',
-  clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6M16 5.5a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/></svg>',
-  ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-};
-
+const $ = (s) => document.querySelector(s);
+function aviso(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(aviso.t); aviso.t = setTimeout(() => el.classList.remove("show"), 2600); }
 function assinatura() {
   return `<p class="sign"><a href="https://www.efcsys.com" target="_blank" rel="noopener">by: efcsys</a><span class="ver">${VERSAO}</span></p>`;
 }
 
-/* ---------- Tela de bloqueio (PIN só deste aparelho) ---------- */
-function telaPin() {
+async function api(metodo, caminho, corpo, extra = {}) {
+  if (somenteLeitura && metodo !== "GET") { aviso("Sem internet: edições estão desativadas."); throw new Error("offline"); }
+  const opts = { method: metodo, headers: { "x-precos": "1", ...extra }, credentials: "same-origin" };
+  if (corpo instanceof Blob) opts.body = corpo;
+  else if (corpo !== undefined) { opts.body = JSON.stringify(corpo); opts.headers["content-type"] = "application/json"; }
+  const r = await fetch(caminho, opts);
+  if (r.status === 401) { telaLogin(); throw new Error("401"); }
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) { aviso(dados.erro || "Não foi possível salvar."); throw new Error(dados.erro || String(r.status)); }
+  return dados;
+}
+async function recarregar() {
+  estado = await api("GET", "/api/estado");
+  somenteLeitura = false;
+  try { localStorage.setItem(CACHE_LOCAL, JSON.stringify({ ...estado, salvoEm: new Date().toISOString() })); } catch {}
+  render();
+}
+
+/* ---------- login ---------- */
+function telaLogin(msg) {
   document.getElementById("app").innerHTML = `
-    <div class="lock"><form class="card" id="f-pin">
-      <h2>Preços · EFCsys</h2>
-      <p class="muted small">Digite o PIN deste aparelho.</p>
-      <label for="pin">PIN</label>
-      <input id="pin" type="password" inputmode="numeric" autocomplete="off" required autofocus />
-      <div class="actions" style="justify-content:center"><button class="primary" type="submit">Entrar</button></div>
+    <div class="lock"><form class="card" id="f-login" novalidate>
+      <img src="icons/icon-192.png" alt="" width="56" height="56" style="border-radius:50%" />
+      <h2 style="margin-top:10px">Preços · EFCsys</h2>
+      <p class="small muted">Entre com seu usuário ou e-mail.</p>
+      <label for="l-login" style="text-align:left">Usuário ou e-mail</label>
+      <input id="l-login" name="login" autocomplete="username" autocapitalize="none" required />
+      <label for="l-senha" style="text-align:left">Senha</label>
+      <input id="l-senha" name="senha" type="password" autocomplete="current-password" required />
+      <p class="small" id="l-erro" style="color:var(--danger);min-height:18px;margin:8px 0 0">${esc(msg || "")}</p>
+      <div class="actions" style="justify-content:center"><button class="primary" type="submit" id="l-btn">Entrar</button></div>
       ${assinatura()}
     </form></div>`;
-  document.getElementById("f-pin").onsubmit = async (e) => {
+  $("#f-login").onsubmit = async (e) => {
     e.preventDefault();
-    if ((await hash(document.getElementById("pin").value)) === estado.pin) { desbloqueado = true; render(); }
-    else aviso("PIN incorreto.");
+    const login = $("#l-login").value.trim(), senha = $("#l-senha").value;
+    if (!login || !senha) { $("#l-erro").textContent = "Preencha usuário e senha."; return; }
+    $("#l-btn").disabled = true; $("#l-btn").textContent = "Entrando…";
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login, senha }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.erro || "Não foi possível entrar.");
+      await recarregar();
+    } catch (err) {
+      $("#l-erro").textContent = err.message === "Failed to fetch" ? "Sem internet para entrar." : err.message;
+      $("#l-btn").disabled = false; $("#l-btn").textContent = "Entrar";
+    }
   };
 }
-let desbloqueado = false;
 
-/* ---------- Render ---------- */
+async function iniciar() {
+  try {
+    const s = await fetch("/api/sessao", { credentials: "same-origin" }).then((r) => r.json());
+    if (!s.logado) return telaLogin();
+    await recarregar();
+  } catch {
+    // Sem internet: usa a última cópia salva neste aparelho (só leitura).
+    try {
+      const copia = JSON.parse(localStorage.getItem(CACHE_LOCAL) || "null");
+      if (copia?.tipos) { estado = copia; somenteLeitura = true; render(); return; }
+    } catch {}
+    telaLogin("Sem internet. Conecte-se para entrar a primeira vez.");
+  }
+}
+
+/* ---------- ícones ---------- */
+const ICONES = {
+  calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M8 18h2M12 18h4"/></svg>',
+  tabela: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>',
+  clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6M16 5.5a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/></svg>',
+  contratos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg>',
+  ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+};
+
+/* ---------- render ---------- */
+const TITULOS = {
+  calc: ["Calculadora", "Monte o preço de um projeto"],
+  tabela: ["Tabela de preços", "Valores de referência por tipo de projeto"],
+  clientes: ["Clientes", "O que você cobrou de cada um"],
+  contratos: ["Contratos", "Gere o PDF e assine pelo gov.br"],
+  ajustes: ["Ajustes", "Valor-hora, seus dados e custos"],
+};
 function render() {
-  if (estado.pin && !desbloqueado) return telaPin();
-  const titulos = { calc: ["Calculadora", "Monte o preço de um projeto"], tabela: ["Tabela de preços", "Valores de referência por tipo de projeto"], clientes: ["Clientes", "O que você cobrou de cada um"], ajustes: ["Ajustes", "Valor-hora, custos e backup"] };
-  const [t, s] = titulos[aba];
+  const [t, s] = TITULOS[aba];
+  const views = { calc: viewCalc, tabela: viewTabela, clientes: viewClientes, contratos: viewContratos, ajustes: viewAjustes };
   document.getElementById("app").innerHTML = `
     <div class="wrap">
+      ${somenteLeitura ? `<div class="card small" style="border-color:var(--warn)">Sem internet: mostrando a última cópia${estado.salvoEm ? ` (${new Date(estado.salvoEm).toLocaleString("pt-BR")})` : ""}. Edições ficam desativadas.</div>` : ""}
       <header class="top"><div><h1>${t}</h1><p>${s}</p></div></header>
-      <section id="s-calc" ${aba === "calc" ? "" : "hidden"}>${viewCalc()}</section>
-      <section id="s-tabela" ${aba === "tabela" ? "" : "hidden"}>${viewTabela()}</section>
-      <section id="s-clientes" ${aba === "clientes" ? "" : "hidden"}>${viewClientes()}</section>
-      <section id="s-ajustes" ${aba === "ajustes" ? "" : "hidden"}>${viewAjustes()}</section>
+      <section>${views[aba]()}</section>
       ${assinatura()}
     </div>
     <nav class="tabs" role="tablist" aria-label="Seções">
-      ${[["calc", "Calcular"], ["tabela", "Tabela"], ["clientes", "Clientes"], ["ajustes", "Ajustes"]]
+      ${[["calc", "Calcular"], ["tabela", "Tabela"], ["clientes", "Clientes"], ["contratos", "Contratos"], ["ajustes", "Ajustes"]]
         .map(([k, l]) => `<button role="tab" aria-selected="${aba === k}" data-aba="${k}">${ICONES[k]}<span>${l}</span></button>`).join("")}
     </nav>`;
   document.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => { aba = b.dataset.aba; render(); scrollTo(0, 0); }));
   ligar();
 }
 
-/* ---------- Calculadora ---------- */
-let calc = null;
+/* ---------- calculadora ---------- */
 function calcPadrao(tipoId) {
   const tp = estado.tipos.find((x) => x.id === tipoId) || estado.tipos[0];
   return { tipo: tp?.id, horas: Math.round(((tp?.horasMin || 0) + (tp?.horasMax || 0)) / 2), hora: estado.config.horaPadrao,
@@ -241,16 +264,15 @@ function viewCalc() {
       <div class="stat"><span>Total no 1º ano</span><strong>${brl(r.ano)}</strong></div>
     </div>
     <div class="actions">
-      <button type="button" class="primary" id="c-copiar">Copiar resumo da proposta</button>
+      <button type="button" class="primary" id="c-contrato">Gerar contrato</button>
+      <button type="button" id="c-copiar">Copiar resumo</button>
       <button type="button" id="c-salvar-cliente">Salvar como cliente</button>
       <button type="button" class="ghost" id="c-limpar">Recomeçar</button>
     </div>`;
 }
 
-/* ---------- Tabela de tipos ---------- */
-function faixaDev(tp) {
-  return `${brl(tp.horasMin * estado.config.horaMin)} – ${brl(tp.horasMax * estado.config.horaMax)}`;
-}
+/* ---------- tabela ---------- */
+const faixaDev = (tp) => `${brl(tp.horasMin * estado.config.horaMin)} – ${brl(tp.horasMax * estado.config.horaMax)}`;
 function viewTabela() {
   return `
     <p class="small muted" style="margin:0 0 10px">Valor-hora de referência: ${brl(estado.config.horaMin)} a ${brl(estado.config.horaMax)} (júnior). Desenvolvimento = horas × valor-hora.</p>
@@ -271,7 +293,7 @@ function viewTabela() {
     <div class="actions"><button class="primary" id="t-novo">Novo tipo de projeto</button></div>`;
 }
 
-/* ---------- Clientes ---------- */
+/* ---------- clientes ---------- */
 const STATUS = { negociando: ["Em negociação", "warn"], fechado: ["Fechado", "ok"], encerrado: ["Encerrado", ""] };
 function viewClientes() {
   const ativos = estado.clientes.filter((c) => c.status === "fechado");
@@ -292,18 +314,79 @@ function viewClientes() {
           <div><span>1º ano</span><b>${brl(num(c.dev) + num(c.mensal) * 12)}</b></div>
         </div>
         ${c.obs ? `<p class="small" style="margin-top:10px">${esc(c.obs)}</p>` : ""}
-        <div class="actions"><button class="ghost" data-edit-cliente="${c.id}">Editar</button></div>
+        <div class="actions"><button class="ghost" data-edit-cliente="${c.id}">Editar</button><button data-contrato-cliente="${c.id}">Gerar contrato</button></div>
       </article>`; }).join("")}</div>`
-      : `<div class="card empty">Nenhum cliente ainda. Os dados ficam só neste aparelho.</div>`}
+      : `<div class="card empty">Nenhum cliente ainda.</div>`}
     <div class="actions"><button class="primary" id="cl-novo">Novo cliente</button></div>`;
 }
 
-/* ---------- Ajustes ---------- */
+/* ---------- contratos ---------- */
+const ST_CONTRATO = { rascunho: ["Rascunho", ""], enviado: ["Aguardando assinatura", "warn"], assinado: ["Assinado", "ok"], cancelado: ["Cancelado", ""] };
+function linkWhatsapp(tel, msg) {
+  let d = String(tel || "").replace(/\D/g, "");
+  if (d.length === 10 || d.length === 11) d = "55" + d;
+  if (d.length < 12) return null;
+  return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
+}
+function viewContratos() {
+  const faltaDados = !estado.config.contratado?.nome || !estado.config.contratado?.documento;
+  return `
+    ${faltaDados ? `<div class="card small" style="border-color:var(--warn)">Preencha seus dados (nome e CPF) em <b>Ajustes</b> antes de gerar contratos.</div>` : ""}
+    <details class="card small"><summary style="cursor:pointer;font-weight:600">Como assinar pelo gov.br</summary>
+      <ol style="margin:10px 0 0;padding-left:18px;line-height:1.7">
+        <li>Baixe o PDF do contrato.</li>
+        <li>Assine no <a href="https://assinador.iti.br" target="_blank" rel="noopener" style="color:var(--accent)">Assinador gov.br</a> com sua conta prata ou ouro e baixe o PDF assinado.</li>
+        <li>Envie esse PDF ao cliente. Ele assina o mesmo arquivo no gov.br e te devolve.</li>
+        <li>Suba aqui o PDF com as duas assinaturas: o contrato fica como Assinado.</li>
+      </ol>
+      <p class="muted" style="margin:8px 0 0">Modelo de referência. Revise com um advogado antes de usar.</p>
+    </details>
+    ${estado.contratos.length ? `<div class="list">${estado.contratos.map((k) => {
+      const d = k.dados || {};
+      const [st, cls] = ST_CONTRATO[k.status] || ST_CONTRATO.rascunho;
+      const cliente = estado.clientes.find((c) => c.id === k.clienteId);
+      const zap = linkWhatsapp(d.contratante?.telefone || cliente?.telefone,
+        `Olá! Segue o contrato do ${d.projeto?.nome || "projeto"}. Para assinar: abra assinador.iti.br, entre com sua conta gov.br, envie o PDF, assine e me devolva o arquivo assinado.`);
+      return `<article class="item">
+        <div class="item-top"><div><h3>Nº ${String(k.numero).padStart(4, "0")} · ${esc(d.contratante?.nome)}</h3><p>${esc(d.projeto?.nome || "")}</p></div><span class="pill ${cls}">${st}</span></div>
+        <div class="kv">
+          <div><span>Desenvolvimento</span><b>${brl(d.valores?.dev)}</b></div>
+          <div><span>Mensalidade</span><b>${num(d.valores?.mensal) ? brl(d.valores.mensal) : "—"}</b></div>
+          <div><span>${k.status === "assinado" ? "Assinado em" : "Data"}</span><b>${new Date(k.assinadoEm || `${d.data || hojeISO()}T12:00:00`).toLocaleDateString("pt-BR")}</b></div>
+        </div>
+        <div class="actions">
+          <a class="btn" href="/api/contratos/${k.id}/pdf" target="_blank" rel="noopener">Baixar PDF</a>
+          ${k.temAssinado ? `<a class="btn primary" href="/api/contratos/${k.id}/assinado" target="_blank" rel="noopener">PDF assinado</a>` : ""}
+          ${k.status !== "assinado" && k.status !== "cancelado" ? `
+            <a class="btn" href="https://assinador.iti.br" target="_blank" rel="noopener">Assinar no gov.br</a>
+            ${zap ? `<a class="btn" href="${zap}" target="_blank" rel="noopener" data-enviado="${k.id}">Enviar no WhatsApp</a>` : ""}
+            <button data-subir="${k.id}" class="primary">Subir PDF assinado</button>
+            <button class="ghost" data-edit-contrato="${k.id}">Editar</button>
+            ${k.status === "rascunho" ? `<button class="ghost" data-status="${k.id}" data-valor="enviado">Marcar enviado</button>` : ""}
+            <button class="danger" data-excluir-contrato="${k.id}">Excluir</button>` : ""}
+          ${k.status === "assinado" ? `<button class="ghost" data-copiar-contrato="${k.id}">Usar como base</button>` : ""}
+        </div>
+      </article>`; }).join("")}</div>`
+      : `<div class="card empty">Nenhum contrato ainda.</div>`}
+    <input type="file" id="k-arquivo" accept="application/pdf" hidden />
+    <div class="actions"><button class="primary" id="k-novo">Novo contrato</button></div>`;
+}
+
+/* ---------- ajustes ---------- */
 function viewAjustes() {
-  const c = estado.config;
+  const c = estado.config, eu = c.contratado || {};
   return `
     <form class="card" id="f-config">
-      <h2>Valor-hora (júnior)</h2>
+      <h2>Seus dados (contratado)</h2>
+      <p class="small muted" style="margin-top:0">Aparecem nos contratos. Sem CNPJ, use seu CPF.</p>
+      <label for="a-nome">Nome completo</label><input id="a-nome" value="${esc(eu.nome)}" autocomplete="name" />
+      <div class="row">
+        <div><label for="a-doc">CPF ou CNPJ</label><input id="a-doc" value="${esc(eu.documento)}" inputmode="numeric" /></div>
+        <div><label for="a-tel">Telefone</label><input id="a-tel" value="${esc(eu.telefone)}" inputmode="tel" /></div>
+      </div>
+      <label for="a-email">E-mail</label><input id="a-email" type="email" value="${esc(eu.email)}" />
+      <label for="a-end">Endereço</label><input id="a-end" value="${esc(eu.endereco)}" autocomplete="street-address" />
+      <h2 style="margin-top:18px">Valor-hora (júnior)</h2>
       <div class="row3">
         <div><label for="a-min">Mínimo</label><input id="a-min" type="number" min="0" value="${c.horaMin}" /></div>
         <div><label for="a-max">Máximo</label><input id="a-max" type="number" min="0" value="${c.horaMax}" /></div>
@@ -312,6 +395,12 @@ function viewAjustes() {
       <div class="row">
         <div><label for="a-desc">Desconto de primeiro cliente (%)</label><input id="a-desc" type="number" min="0" max="100" value="${c.descontoPrimeiro}" /></div>
         <div><label for="a-sup">Horas de suporte/mês</label><input id="a-sup" type="number" min="0" value="${c.horasSuporteMes}" /></div>
+      </div>
+      <h2 style="margin-top:18px">Padrões do contrato</h2>
+      <div class="row3">
+        <div><label for="a-venc">Dia de vencimento</label><input id="a-venc" type="number" min="1" max="28" value="${c.diaVencimento}" /></div>
+        <div><label for="a-pag">Forma de pagamento</label><input id="a-pag" value="${esc(c.formaPagamento)}" /></div>
+        <div><label for="a-foro">Foro (cidade/UF)</label><input id="a-foro" value="${esc(c.cidadeForo)}" /></div>
       </div>
       <div class="actions"><button class="primary" type="submit">Salvar</button></div>
     </form>
@@ -327,49 +416,40 @@ function viewAjustes() {
       <div class="actions"><button id="cu-novo">Adicionar custo</button></div>
     </div>
     <div class="card">
-      <h2>Backup</h2>
-      <p class="small muted" style="margin-top:0">Tudo fica salvo só neste aparelho. Exporte para não perder ao trocar de celular ou limpar o navegador.</p>
-      <div class="actions">
-        <button id="b-exportar">Exportar backup</button>
-        <input type="file" id="b-importar" accept="application/json" aria-label="Arquivo de backup" hidden />
-        <button type="button" id="b-importar-btn">Importar backup</button>
+      <h2>Conta</h2>
+      <div class="actions" style="margin-top:0">
+        <button id="b-exportar">Exportar cópia (JSON)</button>
+        <button class="danger" id="b-sair">Sair</button>
       </div>
-    </div>
-    <div class="card">
-      <h2>PIN deste aparelho</h2>
-      <p class="small muted" style="margin-top:0">${estado.pin ? "PIN ativo. O app pede o PIN ao abrir." : "Sem PIN. Qualquer pessoa com o celular desbloqueado vê os valores."}</p>
-      <div class="actions">
-        <button id="p-definir">${estado.pin ? "Trocar PIN" : "Definir PIN"}</button>
-        ${estado.pin ? '<button class="danger" id="p-remover">Remover PIN</button>' : ""}
-      </div>
-    </div>
-    <div class="card">
-      <h2>Restaurar padrão</h2>
-      <p class="small muted" style="margin-top:0">Volta a tabela e o valor-hora para os valores de referência. Os clientes são mantidos.</p>
-      <div class="actions"><button class="danger" id="r-padrao">Restaurar tabela padrão</button></div>
     </div>`;
 }
 
-/* ---------- Diálogos ---------- */
+/* ---------- diálogos ---------- */
 function dialogo(html, aoSalvar, aoExcluir) {
   const d = document.createElement("dialog");
-  d.innerHTML = `<form method="dialog" id="dlg">${html}
+  d.innerHTML = `<form id="dlg" novalidate>${html}
     <div class="actions" style="justify-content:space-between">
       <span>${aoExcluir ? '<button type="button" class="danger" id="dlg-del">Excluir</button>' : ""}</span>
-      <span style="display:flex;gap:8px"><button value="cancel" type="button" id="dlg-cancel">Cancelar</button><button class="primary" type="submit">Salvar</button></span>
+      <span style="display:flex;gap:8px"><button type="button" id="dlg-cancel">Cancelar</button><button class="primary" type="submit" id="dlg-ok">Salvar</button></span>
     </div></form>`;
   document.body.appendChild(d);
   d.showModal();
   const fechar = () => { d.close(); d.remove(); };
   d.querySelector("#dlg-cancel").onclick = fechar;
   d.addEventListener("cancel", () => d.remove());
-  if (aoExcluir) d.querySelector("#dlg-del").onclick = () => { if (confirmar("Excluir mesmo?")) { aoExcluir(); fechar(); } };
-  d.querySelector("#dlg").onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (aoSalvar(f) !== false) fechar(); };
+  if (aoExcluir) d.querySelector("#dlg-del").onclick = async () => { if (confirm("Excluir mesmo?")) { try { await aoExcluir(); fechar(); } catch {} } };
+  d.querySelector("#dlg").onsubmit = async (e) => {
+    e.preventDefault();
+    const ok = d.querySelector("#dlg-ok"); ok.disabled = true;
+    const f = Object.fromEntries(new FormData(e.target));
+    e.target.querySelectorAll('input[type="checkbox"]').forEach((cb) => (f[cb.name] = cb.checked));
+    try { if ((await aoSalvar(f)) !== false) fechar(); } catch {} finally { ok.disabled = false; }
+  };
+  return d;
 }
-function confirmar(t) { return window.confirm(t); }
 
 function editarTipo(tp) {
-  const novo = !tp; tp = tp || { id: id(), nome: "", exemplo: "", horasMin: 10, horasMax: 20, mensalMin: 0, mensalMax: 0, inclui: "" };
+  const novo = !tp; tp = tp || { id: novoId(), nome: "", exemplo: "", horasMin: 10, horasMax: 20, mensalMin: 0, mensalMax: 0, inclui: "" };
   dialogo(`<h2>${novo ? "Novo tipo de projeto" : "Editar tipo"}</h2>
     <label for="d-nome">Nome</label><input id="d-nome" name="nome" required value="${esc(tp.nome)}" />
     <label for="d-ex">Exemplo de projeto</label><input id="d-ex" name="exemplo" value="${esc(tp.exemplo)}" />
@@ -378,46 +458,123 @@ function editarTipo(tp) {
     <div class="row"><div><label for="d-mmin">Mensal mínima (R$)</label><input id="d-mmin" name="mensalMin" type="number" min="0" value="${tp.mensalMin}" /></div>
       <div><label for="d-mmax">Mensal máxima (R$)</label><input id="d-mmax" name="mensalMax" type="number" min="0" value="${tp.mensalMax}" /></div></div>
     <label for="d-inc">O que inclui</label><textarea id="d-inc" name="inclui" rows="3">${esc(tp.inclui)}</textarea>`,
-    (f) => {
-      Object.assign(tp, { nome: f.nome.trim(), exemplo: f.exemplo.trim(), inclui: f.inclui.trim(),
-        horasMin: num(f.horasMin), horasMax: Math.max(num(f.horasMax), num(f.horasMin)), mensalMin: num(f.mensalMin), mensalMax: Math.max(num(f.mensalMax), num(f.mensalMin)) });
-      if (novo) estado.tipos.push(tp);
-      salvar(); render(); aviso("Tipo salvo.");
+    async (f) => {
+      if (!f.nome.trim()) { aviso("Informe o nome."); return false; }
+      await api("PUT", `/api/tipos/${tp.id}`, f); aviso("Tipo salvo."); await recarregar();
     },
-    novo ? null : () => { estado.tipos = estado.tipos.filter((x) => x.id !== tp.id); calc = null; salvar(); render(); });
+    novo ? null : async () => { await api("DELETE", `/api/tipos/${tp.id}`); calc = null; await recarregar(); });
 }
 
 function editarCliente(c, base) {
-  const novo = !c; c = c || { id: id(), nome: "", tipo: base?.tipo || estado.tipos[0]?.id, dev: base?.dev ?? 0, mensal: base?.mensal ?? 0, status: "negociando", obs: "" };
+  const novo = !c;
+  c = c || { id: novoId(), nome: "", tipo: base?.tipo || estado.tipos[0]?.id, dev: base?.dev ?? 0, mensal: base?.mensal ?? 0, status: "negociando", obs: "", documento: "", representante: "", endereco: "", email: "", telefone: "" };
   dialogo(`<h2>${novo ? "Novo cliente" : "Editar cliente"}</h2>
-    <label for="e-nome">Cliente</label><input id="e-nome" name="nome" required value="${esc(c.nome)}" />
+    <label for="e-nome">Cliente (nome ou razão social)</label><input id="e-nome" name="nome" required value="${esc(c.nome)}" />
     <label for="e-tipo">Tipo de projeto</label><select id="e-tipo" name="tipo">${estado.tipos.map((x) => `<option value="${x.id}" ${x.id === c.tipo ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}<option value="" ${!c.tipo ? "selected" : ""}>Outro</option></select>
     <div class="row"><div><label for="e-dev">Desenvolvimento (R$)</label><input id="e-dev" name="dev" type="number" min="0" value="${c.dev}" /></div>
       <div><label for="e-men">Mensalidade (R$)</label><input id="e-men" name="mensal" type="number" min="0" value="${c.mensal}" /></div></div>
     <label for="e-st">Situação</label><select id="e-st" name="status">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === c.status ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <label for="e-obs">Observações</label><textarea id="e-obs" name="obs" rows="3" placeholder="Ex.: pago em permuta, reajuste em 12 meses">${esc(c.obs)}</textarea>`,
-    (f) => {
-      Object.assign(c, { nome: f.nome.trim(), tipo: f.tipo, dev: num(f.dev), mensal: num(f.mensal), status: f.status, obs: f.obs.trim() });
-      if (novo) estado.clientes.push(c);
-      salvar(); aba = "clientes"; render(); aviso("Cliente salvo.");
+    <details ${c.documento ? "open" : ""} style="margin-top:12px"><summary style="cursor:pointer" class="small">Dados para o contrato</summary>
+      <div class="row"><div><label for="e-doc">CPF ou CNPJ</label><input id="e-doc" name="documento" value="${esc(c.documento)}" inputmode="numeric" /></div>
+        <div><label for="e-tel">WhatsApp</label><input id="e-tel" name="telefone" value="${esc(c.telefone)}" inputmode="tel" /></div></div>
+      <label for="e-rep">Representante (se for empresa)</label><input id="e-rep" name="representante" value="${esc(c.representante)}" />
+      <label for="e-end">Endereço</label><input id="e-end" name="endereco" value="${esc(c.endereco)}" />
+      <label for="e-email">E-mail</label><input id="e-email" name="email" type="email" value="${esc(c.email)}" />
+    </details>
+    <label for="e-obs">Observações</label><textarea id="e-obs" name="obs" rows="2" placeholder="Ex.: pago em permuta, reajuste em 12 meses">${esc(c.obs)}</textarea>`,
+    async (f) => {
+      if (!f.nome.trim()) { aviso("Informe o nome do cliente."); return false; }
+      await api("PUT", `/api/clientes/${c.id}`, f); aviso("Cliente salvo."); aba = "clientes"; await recarregar();
     },
-    novo ? null : () => { estado.clientes = estado.clientes.filter((x) => x.id !== c.id); salvar(); render(); });
+    novo ? null : async () => { await api("DELETE", `/api/clientes/${c.id}`); await recarregar(); });
 }
 
-function definirPin() {
-  dialogo(`<h2>PIN deste aparelho</h2>
-    <p class="small muted">Use de 4 a 8 números. O PIN protege só a tela deste celular.</p>
-    <label for="g-pin">Novo PIN</label><input id="g-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" />
-    <label for="g-pin2">Repita o PIN</label><input id="g-pin2" name="pin2" type="password" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" />`,
-    (f) => {
-      if (f.pin !== f.pin2) { aviso("Os PINs não conferem."); return false; }
-      hash(f.pin).then((h) => { estado.pin = h; desbloqueado = true; salvar(); render(); aviso("PIN definido."); });
+/* Contrato: formulário com tudo que vai no PDF. */
+function editarContrato(k, base = {}, dadosBase = null) {
+  const novo = !k;
+  const cfg = estado.config;
+  const cli = estado.clientes.find((c) => c.id === (k?.clienteId || base.clienteId));
+  const tp = estado.tipos.find((t) => t.id === (base.tipo || cli?.tipo));
+  const d = k?.dados || dadosBase || {
+    contratante: cli ? { nome: cli.nome, documento: cli.documento, representante: cli.representante, endereco: cli.endereco, email: cli.email, telefone: cli.telefone } : {},
+    projeto: { nome: cli ? `Sistema ${cli.nome}` : "", tipo: tp?.nome || "", escopo: tp?.inclui || "", naoInclui: "" },
+    valores: { dev: base.dev ?? cli?.dev ?? 0, valorCheio: base.valorCheio ?? 0, parcelas: 1, primeiroVencimento: "", mensal: base.mensal ?? cli?.mensal ?? 0,
+      horasSuporte: base.horasSuporte ?? cfg.horasSuporteMes, valorHora: base.valorHora ?? cfg.horaPadrao, diaVencimento: cfg.diaVencimento, inicioMensal: "" },
+    prazoEntregaDias: 30, jaEntregue: false, vigenciaMeses: 12, cidadeForo: cfg.cidadeForo, formaPagamento: cfg.formaPagamento, portfolio: true, data: hojeISO(),
+  };
+  const v = d.valores || {}, ct = d.contratante || {}, pj = d.projeto || {};
+  const id = k?.id || novoId();
+  const dlg = dialogo(`<h2>${novo ? "Novo contrato" : `Editar contrato nº ${String(k.numero).padStart(4, "0")}`}</h2>
+    <label for="k-cli">Cliente</label>
+    <select id="k-cli" name="clienteId"><option value="">— preencher à mão —</option>${estado.clientes.map((c) => `<option value="${c.id}" ${c.id === cli?.id ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}</select>
+    <fieldset style="border:0;padding:0;margin:0">
+      <legend class="small muted" style="margin-top:14px">Contratante</legend>
+      <label for="k-nome">Nome ou razão social</label><input id="k-nome" name="ct_nome" required value="${esc(ct.nome)}" />
+      <div class="row"><div><label for="k-doc">CPF ou CNPJ</label><input id="k-doc" name="ct_documento" value="${esc(ct.documento)}" /></div>
+        <div><label for="k-tel">WhatsApp</label><input id="k-tel" name="ct_telefone" value="${esc(ct.telefone)}" /></div></div>
+      <label for="k-rep">Representante (se empresa)</label><input id="k-rep" name="ct_representante" value="${esc(ct.representante)}" />
+      <label for="k-end">Endereço</label><input id="k-end" name="ct_endereco" value="${esc(ct.endereco)}" />
+      <label for="k-email">E-mail</label><input id="k-email" name="ct_email" value="${esc(ct.email)}" />
+    </fieldset>
+    <fieldset style="border:0;padding:0;margin:0">
+      <legend class="small muted" style="margin-top:14px">Projeto</legend>
+      <label for="k-pnome">Nome do projeto</label><input id="k-pnome" name="pj_nome" value="${esc(pj.nome)}" />
+      <label for="k-ptipo">Tipo</label><input id="k-ptipo" name="pj_tipo" value="${esc(pj.tipo)}" />
+      <label for="k-esc">O que está incluído</label><textarea id="k-esc" name="pj_escopo" rows="3">${esc(pj.escopo)}</textarea>
+      <label for="k-nao">O que não está incluído (opcional)</label><input id="k-nao" name="pj_naoInclui" value="${esc(pj.naoInclui)}" placeholder="Ex.: app nas lojas Apple e Google" />
+      <div class="row"><div><label for="k-prazo">Prazo de entrega (dias)</label><input id="k-prazo" name="prazoEntregaDias" type="number" min="1" value="${d.prazoEntregaDias}" /></div>
+        <div style="display:flex;align-items:flex-end;gap:8px;padding-bottom:10px"><input type="checkbox" id="k-entregue" name="jaEntregue" ${d.jaEntregue ? "checked" : ""} style="width:auto;min-height:0" /><label for="k-entregue" style="margin:0">Já está no ar</label></div></div>
+    </fieldset>
+    <fieldset style="border:0;padding:0;margin:0">
+      <legend class="small muted" style="margin-top:14px">Valores</legend>
+      <div class="row"><div><label for="k-dev">Desenvolvimento (R$)</label><input id="k-dev" name="v_dev" type="number" min="0" step="0.01" value="${v.dev}" /></div>
+        <div><label for="k-cheio">Valor de referência (R$)</label><input id="k-cheio" name="v_valorCheio" type="number" min="0" step="0.01" value="${v.valorCheio || ""}" placeholder="opcional" /></div></div>
+      <div class="row"><div><label for="k-parc">Parcelas</label><input id="k-parc" name="v_parcelas" type="number" min="1" max="24" value="${v.parcelas || 1}" /></div>
+        <div><label for="k-1venc">1º vencimento</label><input id="k-1venc" name="v_primeiroVencimento" type="date" value="${esc(v.primeiroVencimento)}" /></div></div>
+      <div class="row"><div><label for="k-men">Mensalidade (R$)</label><input id="k-men" name="v_mensal" type="number" min="0" step="0.01" value="${v.mensal}" /></div>
+        <div><label for="k-inimen">Início da mensalidade</label><input id="k-inimen" name="v_inicioMensal" type="date" value="${esc(v.inicioMensal)}" /></div></div>
+      <div class="row3"><div><label for="k-sup">Horas suporte/mês</label><input id="k-sup" name="v_horasSuporte" type="number" min="0" value="${v.horasSuporte}" /></div>
+        <div><label for="k-vh">Valor-hora extra (R$)</label><input id="k-vh" name="v_valorHora" type="number" min="0" value="${v.valorHora}" /></div>
+        <div><label for="k-dia">Dia de vencimento</label><input id="k-dia" name="v_diaVencimento" type="number" min="1" max="28" value="${v.diaVencimento}" /></div></div>
+    </fieldset>
+    <fieldset style="border:0;padding:0;margin:0">
+      <legend class="small muted" style="margin-top:14px">Condições</legend>
+      <div class="row3"><div><label for="k-vig">Vigência (meses)</label><input id="k-vig" name="vigenciaMeses" type="number" min="1" value="${d.vigenciaMeses}" /></div>
+        <div><label for="k-foro">Foro</label><input id="k-foro" name="cidadeForo" value="${esc(d.cidadeForo)}" /></div>
+        <div><label for="k-pag">Pagamento</label><input id="k-pag" name="formaPagamento" value="${esc(d.formaPagamento)}" /></div></div>
+      <label for="k-data">Data do contrato</label><input id="k-data" name="data" type="date" value="${esc(d.data)}" />
+      <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="k-port" name="portfolio" ${d.portfolio !== false ? "checked" : ""} style="width:auto;min-height:0" /><label for="k-port" style="margin:0">Autoriza usar no portfólio</label></div>
+    </fieldset>`,
+    async (f) => {
+      if (!f.ct_nome.trim()) { aviso("Informe o nome do contratante."); return false; }
+      if (!cfg.contratado?.nome || !cfg.contratado?.documento) { aviso("Preencha seus dados em Ajustes primeiro."); return false; }
+      const dados = {
+        contratado: cfg.contratado,
+        contratante: { nome: f.ct_nome, documento: f.ct_documento, representante: f.ct_representante, endereco: f.ct_endereco, email: f.ct_email, telefone: f.ct_telefone },
+        projeto: { nome: f.pj_nome, tipo: f.pj_tipo, escopo: f.pj_escopo, naoInclui: f.pj_naoInclui },
+        valores: { dev: num(f.v_dev), valorCheio: num(f.v_valorCheio), parcelas: Math.max(1, num(f.v_parcelas)), primeiroVencimento: f.v_primeiroVencimento, mensal: num(f.v_mensal),
+          horasSuporte: num(f.v_horasSuporte), valorHora: num(f.v_valorHora), diaVencimento: num(f.v_diaVencimento) || 10, inicioMensal: f.v_inicioMensal },
+        prazoEntregaDias: num(f.prazoEntregaDias) || 30, jaEntregue: f.jaEntregue, vigenciaMeses: num(f.vigenciaMeses) || 12,
+        cidadeForo: f.cidadeForo, formaPagamento: f.formaPagamento, portfolio: f.portfolio, data: f.data || hojeISO(),
+      };
+      await api("PUT", `/api/contratos/${id}`, { clienteId: f.clienteId, dados });
+      aviso("Contrato salvo. Baixe o PDF para assinar."); aba = "contratos"; await recarregar();
     });
+  // Trocar o cliente preenche os dados dele.
+  dlg.querySelector("#k-cli").onchange = (e) => {
+    const c = estado.clientes.find((x) => x.id === e.target.value); if (!c) return;
+    const set = (sel, val) => { const el = dlg.querySelector(sel); if (el) el.value = val ?? ""; };
+    set("#k-nome", c.nome); set("#k-doc", c.documento); set("#k-tel", c.telefone); set("#k-rep", c.representante); set("#k-end", c.endereco); set("#k-email", c.email);
+    set("#k-dev", c.dev); set("#k-men", c.mensal);
+    const t = estado.tipos.find((x) => x.id === c.tipo);
+    if (t) { set("#k-ptipo", t.nome); if (!dlg.querySelector("#k-esc").value) set("#k-esc", t.inclui); }
+    if (!dlg.querySelector("#k-pnome").value) set("#k-pnome", `Sistema ${c.nome}`);
+  };
 }
 
-/* ---------- Eventos ---------- */
+/* ---------- eventos ---------- */
+let subindo = null;
 function ligar() {
-  const $ = (s) => document.querySelector(s);
   // Calculadora
   if ($("#c-tipo")) {
     $("#c-tipo").onchange = (e) => { calc = calcPadrao(e.target.value); render(); };
@@ -426,6 +583,10 @@ function ligar() {
     $("#c-primeiro").onclick = () => { calc.desconto = estado.config.descontoPrimeiro; render(); };
     $("#c-limpar").onclick = () => { calc = null; render(); };
     $("#c-salvar-cliente").onclick = () => { const r = resultado(calc); editarCliente(null, { tipo: calc.tipo, dev: Math.round(r.comDesconto), mensal: Math.round(r.mensal) }); };
+    $("#c-contrato").onclick = () => {
+      const r = resultado(calc);
+      editarContrato(null, { tipo: calc.tipo, dev: Math.round(r.comDesconto), valorCheio: num(calc.desconto) > 0 ? Math.round(r.dev) : 0, mensal: Math.round(r.mensal), horasSuporte: calc.suporte, valorHora: calc.hora });
+    };
     $("#c-copiar").onclick = async () => {
       const tp = estado.tipos.find((x) => x.id === calc.tipo); const r = resultado(calc);
       const texto = [`Proposta · ${tp?.nome ?? "Projeto"}`, "", `Inclui: ${tp?.inclui ?? ""}`,
@@ -441,49 +602,70 @@ function ligar() {
   if ($("#t-novo")) $("#t-novo").onclick = () => editarTipo(null);
   // Clientes
   document.querySelectorAll("[data-edit-cliente]").forEach((b) => (b.onclick = () => editarCliente(estado.clientes.find((x) => x.id === b.dataset.editCliente))));
+  document.querySelectorAll("[data-contrato-cliente]").forEach((b) => (b.onclick = () => editarContrato(null, { clienteId: b.dataset.contratoCliente })));
   if ($("#cl-novo")) $("#cl-novo").onclick = () => editarCliente(null);
+  // Contratos
+  if ($("#k-novo")) {
+    $("#k-novo").onclick = () => editarContrato(null);
+    document.querySelectorAll("[data-edit-contrato]").forEach((b) => (b.onclick = () => editarContrato(estado.contratos.find((x) => x.id === b.dataset.editContrato))));
+    document.querySelectorAll("[data-copiar-contrato]").forEach((b) => (b.onclick = () => {
+      const k = estado.contratos.find((x) => x.id === b.dataset.copiarContrato);
+      editarContrato(null, { clienteId: k.clienteId }, { ...k.dados, data: hojeISO() });
+    }));
+    document.querySelectorAll("[data-status]").forEach((b) => (b.onclick = async () => { await api("POST", `/api/contratos/${b.dataset.status}/status`, { status: b.dataset.valor }); await recarregar(); }));
+    document.querySelectorAll("[data-enviado]").forEach((a) => a.addEventListener("click", () => {
+      const k = estado.contratos.find((x) => x.id === a.dataset.enviado);
+      if (k?.status === "rascunho") api("POST", `/api/contratos/${k.id}/status`, { status: "enviado" }).then(recarregar).catch(() => {});
+    }));
+    document.querySelectorAll("[data-excluir-contrato]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Excluir este contrato?")) return;
+      await api("DELETE", `/api/contratos/${b.dataset.excluirContrato}`); await recarregar();
+    }));
+    document.querySelectorAll("[data-subir]").forEach((b) => (b.onclick = () => { subindo = b.dataset.subir; $("#k-arquivo").value = ""; $("#k-arquivo").click(); }));
+    $("#k-arquivo").onchange = async (e) => {
+      const f = e.target.files?.[0]; if (!f || !subindo) return;
+      if (f.size > 15e6) return aviso("PDF maior que 15 MB.");
+      aviso("Enviando PDF…");
+      try {
+        await api("POST", `/api/contratos/${subindo}/assinado`, f, { "content-type": "application/pdf", "x-nome-arquivo": encodeURIComponent(f.name) });
+        aviso("Contrato marcado como assinado."); await recarregar();
+      } catch {}
+      subindo = null;
+    };
+  }
   // Ajustes
   if ($("#f-config")) {
-    $("#f-config").onsubmit = (e) => {
+    $("#f-config").onsubmit = async (e) => {
       e.preventDefault();
-      Object.assign(estado.config, { horaMin: num($("#a-min").value), horaMax: num($("#a-max").value), horaPadrao: num($("#a-pad").value),
-        descontoPrimeiro: Math.min(100, num($("#a-desc").value)), horasSuporteMes: num($("#a-sup").value) });
-      calc = null; salvar(); render(); aviso("Ajustes salvos.");
+      await api("PUT", "/api/config", {
+        horaMin: num($("#a-min").value), horaMax: num($("#a-max").value), horaPadrao: num($("#a-pad").value),
+        descontoPrimeiro: num($("#a-desc").value), horasSuporteMes: num($("#a-sup").value),
+        diaVencimento: num($("#a-venc").value), formaPagamento: $("#a-pag").value, cidadeForo: $("#a-foro").value,
+        contratado: { nome: $("#a-nome").value, documento: $("#a-doc").value, telefone: $("#a-tel").value, email: $("#a-email").value, endereco: $("#a-end").value },
+      });
+      calc = null; aviso("Ajustes salvos."); await recarregar();
     };
-    document.querySelectorAll("[data-custo-nome]").forEach((i) => (i.onchange = () => { estado.custos.find((x) => x.id === i.dataset.custoNome).nome = i.value; salvar(); }));
-    document.querySelectorAll("[data-custo-valor]").forEach((i) => (i.onchange = () => { estado.custos.find((x) => x.id === i.dataset.custoValor).valor = num(i.value); calc = null; salvar(); render(); }));
-    document.querySelectorAll("[data-custo-del]").forEach((b) => (b.onclick = () => { estado.custos = estado.custos.filter((x) => x.id !== b.dataset.custoDel); calc = null; salvar(); render(); }));
-    $("#cu-novo").onclick = () => { estado.custos.push({ id: id(), nome: "Novo custo", valor: 0 }); salvar(); render(); };
+    const salvarCustos = async () => { await api("PUT", "/api/custos", { custos: estado.custos }); calc = null; await recarregar(); };
+    document.querySelectorAll("[data-custo-nome]").forEach((i) => (i.onchange = () => { estado.custos.find((x) => x.id === i.dataset.custoNome).nome = i.value; salvarCustos(); }));
+    document.querySelectorAll("[data-custo-valor]").forEach((i) => (i.onchange = () => { estado.custos.find((x) => x.id === i.dataset.custoValor).valor = num(i.value); salvarCustos(); }));
+    document.querySelectorAll("[data-custo-del]").forEach((b) => (b.onclick = () => { estado.custos = estado.custos.filter((x) => x.id !== b.dataset.custoDel); salvarCustos(); }));
+    $("#cu-novo").onclick = () => { estado.custos.push({ id: novoId(), nome: "Novo custo", valor: 0 }); salvarCustos(); };
     $("#b-exportar").onclick = () => {
-      const blob = new Blob([JSON.stringify({ ...estado, pin: null, exportadoEm: new Date().toISOString(), versao: VERSAO }, null, 2)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `efcsys-precos-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      const blob = new Blob([JSON.stringify({ ...estado, exportadoEm: new Date().toISOString() }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `efcsys-precos-${hojeISO()}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
-    $("#b-importar-btn").onclick = () => $("#b-importar").click();
-    $("#b-importar").onchange = async (e) => {
-      const f = e.target.files?.[0]; if (!f) return;
-      try {
-        const dados = JSON.parse(await f.text());
-        if (!Array.isArray(dados.tipos)) throw new Error();
-        if (!confirmar("Substituir os dados deste aparelho pelo backup?")) return;
-        estado = { ...structuredClone(PADRAO), ...dados, config: { ...PADRAO.config, ...dados.config }, pin: estado.pin };
-        calc = null; salvar(); render(); aviso("Backup importado.");
-      } catch { aviso("Arquivo de backup inválido."); }
-    };
-    $("#p-definir").onclick = definirPin;
-    if ($("#p-remover")) $("#p-remover").onclick = () => { if (confirmar("Remover o PIN?")) { estado.pin = null; salvar(); render(); } };
-    $("#r-padrao").onclick = () => {
-      if (!confirmar("Restaurar a tabela e o valor-hora padrão? Os clientes ficam.")) return;
-      const p = structuredClone(PADRAO); estado = { ...estado, config: p.config, tipos: p.tipos, custos: p.custos }; calc = null; salvar(); render(); aviso("Tabela restaurada.");
+    $("#b-sair").onclick = async () => {
+      await fetch("/api/logout", { method: "POST" }).catch(() => {});
+      try { localStorage.removeItem(CACHE_LOCAL); } catch {}
+      estado = null; telaLogin();
     };
   }
 }
 
-render();
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
-}
+iniciar();
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
+
 </body>
 </html>
