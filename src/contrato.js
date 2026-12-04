@@ -41,14 +41,28 @@ const dataLonga = (iso) => {
   return d.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
 };
 
+// Formatos: CPF 000.000.000-00 · CNPJ 00.000.000/0000-00 · telefone (00)00000-0000
+export function formatarDoc(v) {
+  const d = String(v ?? "").replace(/\D/g, "");
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  return String(v ?? "").trim();
+}
+export function formatarTel(v) {
+  const d = String(v ?? "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return `(${d.slice(0, 2)})${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)})${d.slice(2, 6)}-${d.slice(6)}`;
+  return String(v ?? "").trim();
+}
+
 function parte(p, papel) {
   const doc = String(p.documento || "").replace(/\D/g, "");
   const tipoDoc = doc.length === 14 ? "CNPJ" : "CPF";
   const pedacos = [`**${p.nome || "[NOME]"}**`];
-  pedacos.push(`inscrito(a) no ${tipoDoc} sob o nº ${p.documento || "[DOCUMENTO]"}`);
+  pedacos.push(`inscrito(a) no ${tipoDoc} sob o nº ${formatarDoc(p.documento) || "[DOCUMENTO]"}`);
   if (p.representante) pedacos.push(`neste ato representado(a) por ${p.representante}`);
   pedacos.push(`com endereço em ${p.endereco || "[ENDEREÇO]"}`);
-  const contato = [p.email, p.telefone].filter(Boolean).join(", ");
+  const contato = [p.email, formatarTel(p.telefone)].filter(Boolean).join(", ");
   if (contato) pedacos.push(`contato: ${contato}`);
   return `${pedacos.join(", ")}, doravante denominado(a) **${papel}**.`;
 }
@@ -177,7 +191,7 @@ export function gerarPdf(d, numero) {
       pdf.moveTo(64, y).lineTo(64 + 240, y).lineWidth(0.7).strokeColor("#333333").stroke();
       pdf.moveDown(0.3);
       pdf.font("Helvetica-Bold").fontSize(10).text(p.nome || "[NOME]", 64, pdf.y, { width: 300 });
-      pdf.font("Helvetica").fontSize(9).fillColor("#555555").text(`${papel} · ${p.documento || ""}`, { width: 300 });
+      pdf.font("Helvetica").fontSize(9).fillColor("#555555").text(`${papel} · ${formatarDoc(p.documento)}`, { width: 300 });
       pdf.text("Assinatura eletrônica via gov.br", { width: 300 });
       pdf.fillColor("#000000").moveDown(2.4);
     };

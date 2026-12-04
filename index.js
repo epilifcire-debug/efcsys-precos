@@ -10,7 +10,7 @@ import { PADRAO } from "./src/padrao.js";
 import { configuracaoOk, criarSessao, sessaoValida, cookieSessao, tentarLogin } from "./src/auth.js";
 import { gerarPdf } from "./src/contrato.js";
 
-const VERSAO = "1.1.0";
+const VERSAO = "1.1.1";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
