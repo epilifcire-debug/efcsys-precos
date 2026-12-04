@@ -1,0 +1,5 @@
+DISPLAY_NAME=Precos EFCsys
+DESCRIPTION=Tabela de precos, clientes e contratos da EFCsys
+MAIN=index.js
+MEMORY=512
+VERSION=LATEST
