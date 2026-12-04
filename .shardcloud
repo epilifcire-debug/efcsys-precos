@@ -3,3 +3,4 @@ DESCRIPTION=Tabela de precos, clientes e contratos da EFCsys
 MAIN=index.js
 MEMORY=256
 VERSION=LATEST
+SUBDOMAIN=efcsysprecos
