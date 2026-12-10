@@ -10,7 +10,7 @@ import { PADRAO } from "./src/padrao.js";
 import { configuracaoOk, criarSessao, sessaoValida, cookieSessao, tentarLogin } from "./src/auth.js";
 import { gerarPdf } from "./src/contrato.js";
 
-const VERSAO = "1.1.1";
+const VERSAO = "1.2.0";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -152,6 +152,7 @@ rota("PUT", "/api/contratos/([\\w-]+)", async (req, res, [id]) => {
   if (atual?.status === "assinado") return json(res, 409, { erro: "Contrato já assinado não pode ser alterado. Crie um aditivo ou um novo contrato." });
   const d = b.dados || {};
   if (!txt(d.contratante?.nome)) return json(res, 400, { erro: "Informe o nome do contratante." });
+  if (d.modelo === "mensal" && !(Number(d.valores?.mensal) > 0)) return json(res, 400, { erro: "No contrato só de mensalidade, informe o valor da mensalidade." });
   await q(
     `INSERT INTO precos_contratos (id, cliente_id, dados) VALUES ($1,$2,$3)
      ON CONFLICT (id) DO UPDATE SET cliente_id=$2, dados=$3, atualizado_em=now()`,

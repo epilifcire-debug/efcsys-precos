@@ -72,7 +72,7 @@
   nav.tabs button { background: transparent; border: 0; color: var(--muted); font-size: 12px; min-height: 52px; display: grid; place-items: center; gap: 2px; }
   nav.tabs button svg { width: 20px; height: 20px; }
   nav.tabs button[aria-selected="true"] { color: var(--accent); }
-  section[hidden] { display: none; }
+  section[hidden], [hidden] { display: none !important; }
   .sign { text-align: center; margin: 22px 0 6px; font-size: 12px; color: var(--muted); }
   .sign a { color: var(--muted); text-decoration: none; }
   .sign a:hover { color: var(--text); }
@@ -95,7 +95,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const VERSAO = "v1.1.1";
+const VERSAO = "v1.2.0";
 const CACHE_LOCAL = "efcsys-precos:copia";
 
 let estado = null;          // dados vindos do servidor
@@ -375,7 +375,7 @@ function viewContratos() {
       return `<article class="item">
         <div class="item-top"><div><h3>Nº ${String(k.numero).padStart(4, "0")} · ${esc(d.contratante?.nome)}</h3><p>${esc(d.projeto?.nome || "")}</p></div><span class="pill ${cls}">${st}</span></div>
         <div class="kv">
-          <div><span>Desenvolvimento</span><b>${brl(d.valores?.dev)}</b></div>
+          <div><span>Desenvolvimento</span><b>${d.modelo === "mensal" ? "Só mensal" : brl(d.valores?.dev)}</b></div>
           <div><span>Mensalidade</span><b>${num(d.valores?.mensal) ? brl(d.valores.mensal) : "—"}</b></div>
           <div><span>${k.status === "assinado" ? "Assinado em" : "Data"}</span><b>${new Date(k.assinadoEm || `${d.data || hojeISO()}T12:00:00`).toLocaleDateString("pt-BR")}</b></div>
         </div>
@@ -525,11 +525,18 @@ function editarContrato(k, base = {}, dadosBase = null) {
     projeto: { nome: cli ? `Sistema ${cli.nome}` : "", tipo: tp?.nome || "", escopo: tp?.inclui || "", naoInclui: "" },
     valores: { dev: base.dev ?? cli?.dev ?? 0, valorCheio: base.valorCheio ?? 0, parcelas: 1, primeiroVencimento: "", mensal: base.mensal ?? cli?.mensal ?? 0,
       horasSuporte: base.horasSuporte ?? cfg.horasSuporteMes, valorHora: base.valorHora ?? cfg.horaPadrao, diaVencimento: cfg.diaVencimento, inicioMensal: "" },
+    modelo: !num(base.dev ?? cli?.dev) && num(base.mensal ?? cli?.mensal) ? "mensal" : "completo", multaRescisao: 50,
     prazoEntregaDias: 30, jaEntregue: false, vigenciaMeses: 12, cidadeForo: cfg.cidadeForo, formaPagamento: cfg.formaPagamento, portfolio: true, data: hojeISO(),
   };
   const v = d.valores || {}, ct = d.contratante || {}, pj = d.projeto || {};
   const id = k?.id || novoId();
   const dlg = dialogo(`<h2>${novo ? "Novo contrato" : `Editar contrato nº ${String(k.numero).padStart(4, "0")}`}</h2>
+    <label for="k-modelo">Modelo do contrato</label>
+    <select id="k-modelo" name="modelo">
+      <option value="completo" ${d.modelo !== "mensal" ? "selected" : ""}>Criação + mensalidade</option>
+      <option value="mensal" ${d.modelo === "mensal" ? "selected" : ""}>Só mensalidade (sem cobrar a criação)</option>
+    </select>
+    <p class="small muted" id="k-modelo-dica" style="margin:6px 0 0"></p>
     <label for="k-cli">Cliente</label>
     <select id="k-cli" name="clienteId"><option value="">— preencher à mão —</option>${estado.clientes.map((c) => `<option value="${c.id}" ${c.id === cli?.id ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}</select>
     <fieldset style="border:0;padding:0;margin:0">
@@ -552,9 +559,9 @@ function editarContrato(k, base = {}, dadosBase = null) {
     </fieldset>
     <fieldset style="border:0;padding:0;margin:0">
       <legend class="small muted" style="margin-top:14px">Valores</legend>
-      <div class="row"><div><label for="k-dev">Desenvolvimento (R$)</label><input id="k-dev" name="v_dev" type="number" min="0" step="0.01" value="${v.dev}" /></div>
-        <div><label for="k-cheio">Valor de referência (R$)</label><input id="k-cheio" name="v_valorCheio" type="number" min="0" step="0.01" value="${v.valorCheio || ""}" placeholder="opcional" /></div></div>
-      <div class="row"><div><label for="k-parc">Parcelas</label><input id="k-parc" name="v_parcelas" type="number" min="1" max="24" value="${v.parcelas || 1}" /></div>
+      <div class="row"><div class="so-criacao"><label for="k-dev">Desenvolvimento (R$)</label><input id="k-dev" name="v_dev" type="number" min="0" step="0.01" value="${v.dev}" /></div>
+        <div><label for="k-cheio" id="k-cheio-lbl">Valor de referência (R$)</label><input id="k-cheio" name="v_valorCheio" type="number" min="0" step="0.01" value="${v.valorCheio || ""}" placeholder="opcional" /></div></div>
+      <div class="row so-criacao"><div><label for="k-parc">Parcelas</label><input id="k-parc" name="v_parcelas" type="number" min="1" max="24" value="${v.parcelas || 1}" /></div>
         <div><label for="k-1venc">1º vencimento</label><input id="k-1venc" name="v_primeiroVencimento" type="date" value="${esc(v.primeiroVencimento)}" /></div></div>
       <div class="row"><div><label for="k-men">Mensalidade (R$)</label><input id="k-men" name="v_mensal" type="number" min="0" step="0.01" value="${v.mensal}" /></div>
         <div><label for="k-inimen">Início da mensalidade</label><input id="k-inimen" name="v_inicioMensal" type="date" value="${esc(v.inicioMensal)}" /></div></div>
@@ -565,6 +572,7 @@ function editarContrato(k, base = {}, dadosBase = null) {
     <fieldset style="border:0;padding:0;margin:0">
       <legend class="small muted" style="margin-top:14px">Condições</legend>
       <div class="row3"><div><label for="k-vig">Vigência (meses)</label><input id="k-vig" name="vigenciaMeses" type="number" min="1" value="${d.vigenciaMeses}" /></div>
+        <div class="so-mensal"><label for="k-multa">Multa se sair antes (%)</label><input id="k-multa" name="multaRescisao" type="number" min="0" max="100" value="${d.multaRescisao ?? 50}" /></div>
         <div><label for="k-foro">Foro</label><input id="k-foro" name="cidadeForo" value="${esc(d.cidadeForo)}" /></div>
         <div><label for="k-pag">Pagamento</label><input id="k-pag" name="formaPagamento" value="${esc(d.formaPagamento)}" /></div></div>
       <label for="k-data">Data do contrato</label><input id="k-data" name="data" type="date" value="${esc(d.data)}" />
@@ -573,11 +581,14 @@ function editarContrato(k, base = {}, dadosBase = null) {
     async (f) => {
       if (!f.ct_nome.trim()) { aviso("Informe o nome do contratante."); return false; }
       if (!cfg.contratado?.nome || !cfg.contratado?.documento) { aviso("Preencha seus dados em Ajustes primeiro."); return false; }
+      const soMensal = f.modelo === "mensal";
+      if (soMensal && !num(f.v_mensal)) { aviso("Informe o valor da mensalidade."); return false; }
       const dados = {
         contratado: cfg.contratado,
         contratante: { nome: f.ct_nome, documento: f.ct_documento, representante: f.ct_representante, endereco: f.ct_endereco, email: f.ct_email, telefone: f.ct_telefone },
         projeto: { nome: f.pj_nome, tipo: f.pj_tipo, escopo: f.pj_escopo, naoInclui: f.pj_naoInclui },
-        valores: { dev: num(f.v_dev), valorCheio: num(f.v_valorCheio), parcelas: Math.max(1, num(f.v_parcelas)), primeiroVencimento: f.v_primeiroVencimento, mensal: num(f.v_mensal),
+        modelo: f.modelo, multaRescisao: Math.min(100, num(f.multaRescisao)),
+        valores: { dev: soMensal ? 0 : num(f.v_dev), valorCheio: num(f.v_valorCheio), parcelas: soMensal ? 1 : Math.max(1, num(f.v_parcelas)), primeiroVencimento: soMensal ? "" : f.v_primeiroVencimento, mensal: num(f.v_mensal),
           horasSuporte: num(f.v_horasSuporte), valorHora: num(f.v_valorHora), diaVencimento: num(f.v_diaVencimento) || 10, inicioMensal: f.v_inicioMensal },
         prazoEntregaDias: num(f.prazoEntregaDias) || 30, jaEntregue: f.jaEntregue, vigenciaMeses: num(f.vigenciaMeses) || 12,
         cidadeForo: f.cidadeForo, formaPagamento: f.formaPagamento, portfolio: f.portfolio, data: f.data || hojeISO(),
@@ -585,6 +596,17 @@ function editarContrato(k, base = {}, dadosBase = null) {
       await api("PUT", `/api/contratos/${id}`, { clienteId: f.clienteId, dados });
       aviso("Contrato salvo. Baixe o PDF para assinar."); aba = "contratos"; await recarregar();
     });
+  // Só mensalidade: esconde os campos da criação.
+  const modelo = () => {
+    const mensal = dlg.querySelector("#k-modelo").value === "mensal";
+    dlg.querySelectorAll(".so-criacao").forEach((el) => (el.hidden = mensal));
+    dlg.querySelectorAll(".so-mensal").forEach((el) => (el.hidden = !mensal));
+    dlg.querySelector("#k-cheio-lbl").textContent = mensal ? "Valor para comprar o sistema (R$)" : "Valor de referência (R$)";
+    dlg.querySelector("#k-modelo-dica").textContent = mensal
+      ? "Para não perder o cliente: ele paga só a mensalidade e usa o sistema enquanto pagar. Se sair antes do prazo mínimo, paga a multa."
+      : "O cliente paga a criação do sistema e a mensalidade de hospedagem e suporte.";
+  };
+  dlg.querySelector("#k-modelo").onchange = modelo; modelo();
   // Trocar o cliente preenche os dados dele.
   dlg.querySelector("#k-cli").onchange = (e) => {
     const c = estado.clientes.find((x) => x.id === e.target.value); if (!c) return;

@@ -72,32 +72,39 @@ export function clausulas(d) {
   const v = d.valores || {};
   const parcelas = Math.max(1, Number(v.parcelas) || 1);
   const valorParcela = (Number(v.dev) || 0) / parcelas;
-  const temMensal = Number(v.mensal) > 0;
+  // Modelo "mensal": sem cobrança de desenvolvimento; o cliente paga só a mensalidade (licença de uso).
+  const soMensal = d.modelo === "mensal";
+  const temMensal = soMensal || Number(v.mensal) > 0;
+  const fidelidade = Number(d.vigenciaMeses) || 12;
   const c = [];
   let n = 0;
   const cl = (titulo, ...ps) => c.push([`CLÁUSULA ${++n}ª — ${titulo}`, ps.filter(Boolean)]);
 
-  cl("DO OBJETO",
-    `O presente contrato tem por objeto o desenvolvimento, pelo CONTRATADO, de **${d.projeto?.nome || "[PROJETO]"}** (${d.projeto?.tipo || "sistema sob medida"}), conforme o escopo descrito na Cláusula 2ª, bem como${temMensal ? " a hospedagem, a manutenção e o suporte descritos na Cláusula 5ª" : " a entrega do sistema em funcionamento"}.`);
+  cl("DO OBJETO", soMensal
+    ? `O presente contrato tem por objeto a disponibilização, pelo CONTRATADO, do sistema **${d.projeto?.nome || "[PROJETO]"}** (${d.projeto?.tipo || "sistema sob medida"}), sob a forma de licença de uso mensal, incluindo a implantação conforme o escopo da Cláusula 2ª e a hospedagem, a manutenção e o suporte descritos na Cláusula 4ª.`
+    : `O presente contrato tem por objeto o desenvolvimento, pelo CONTRATADO, de **${d.projeto?.nome || "[PROJETO]"}** (${d.projeto?.tipo || "sistema sob medida"}), conforme o escopo descrito na Cláusula 2ª, bem como${temMensal ? " a hospedagem, a manutenção e o suporte descritos na Cláusula 5ª" : " a entrega do sistema em funcionamento"}.`,
+    soMensal ? "Neste modelo não há cobrança pelo desenvolvimento do sistema: o CONTRATANTE remunera o CONTRATADO exclusivamente pela mensalidade." : null);
   cl("DO ESCOPO",
     `Estão incluídos no escopo: ${d.projeto?.escopo || "[ESCOPO]"}.`,
     d.projeto?.naoInclui ? `Não estão incluídos no escopo: ${d.projeto.naoInclui}.` : null,
-    "Qualquer funcionalidade, tela, integração ou alteração não descrita acima será considerada serviço adicional, tratado na Cláusula 6ª.");
+    `Qualquer funcionalidade, tela, integração ou alteração não descrita acima será considerada serviço adicional, tratado na Cláusula ${soMensal || !temMensal ? 5 : 6}ª.`);
   cl("DO PRAZO DE ENTREGA E DO ACEITE",
     `O CONTRATADO entregará o sistema em funcionamento em até ${d.prazoEntregaDias || 30} (${inteiroExtenso(Number(d.prazoEntregaDias) || 30)}) dias corridos, contados da assinatura deste contrato e do recebimento das informações e materiais necessários fornecidos pelo CONTRATANTE.`,
     "Após a entrega, o CONTRATANTE terá 7 (sete) dias corridos para testar e apontar, por escrito, falhas em relação ao escopo contratado. Não havendo apontamentos nesse prazo, o sistema será considerado aceito.",
     d.jaEntregue ? "As partes reconhecem que o sistema já se encontra em funcionamento na data de assinatura deste contrato." : null);
-  cl("DO VALOR DO DESENVOLVIMENTO E DO PAGAMENTO",
+  if (!soMensal) cl("DO VALOR DO DESENVOLVIMENTO E DO PAGAMENTO",
     `Pelo desenvolvimento, o CONTRATANTE pagará ao CONTRATADO o valor total de ${valorTxt(v.dev)}${parcelas > 1 ? `, dividido em ${parcelas} (${inteiroExtenso(parcelas)}) parcelas de ${valorTxt(valorParcela)}` : ", em parcela única"}, por meio de ${d.formaPagamento || "Pix"}.`,
     v.primeiroVencimento ? `A primeira parcela vence em ${new Date(`${v.primeiroVencimento}T12:00:00`).toLocaleDateString("pt-BR")}${parcelas > 1 ? ", e as demais no mesmo dia dos meses seguintes" : ""}.` : null,
     Number(v.valorCheio) > Number(v.dev) ? `As partes registram que o valor de referência do desenvolvimento é de ${valorTxt(v.valorCheio)}, concedido com desconto de parceria para este contrato, desconto este que não se aplica a serviços adicionais nem a contratos futuros.` : null,
     "O atraso no pagamento implicará multa de 2% (dois por cento) e juros de 1% (um por cento) ao mês sobre o valor devido.");
   if (temMensal) {
-    cl("DA MENSALIDADE (HOSPEDAGEM, MANUTENÇÃO E SUPORTE)",
-      `Pela hospedagem, manutenção e suporte do sistema, o CONTRATANTE pagará ao CONTRATADO a mensalidade de ${valorTxt(v.mensal)}, com vencimento todo dia ${v.diaVencimento || 10} de cada mês${v.inicioMensal ? `, a partir de ${new Date(`${v.inicioMensal}T12:00:00`).toLocaleDateString("pt-BR")}` : ""}.`,
+    cl(soMensal ? "DA MENSALIDADE (LICENÇA DE USO, HOSPEDAGEM, MANUTENÇÃO E SUPORTE)" : "DA MENSALIDADE (HOSPEDAGEM, MANUTENÇÃO E SUPORTE)",
+      `Pela ${soMensal ? "licença de uso, " : ""}hospedagem, manutenção e suporte do sistema, o CONTRATANTE pagará ao CONTRATADO a mensalidade de ${valorTxt(v.mensal)}, com vencimento todo dia ${v.diaVencimento || 10} de cada mês${v.inicioMensal ? `, a partir de ${new Date(`${v.inicioMensal}T12:00:00`).toLocaleDateString("pt-BR")}` : ""}, por meio de ${d.formaPagamento || "Pix"}.`,
       `A mensalidade inclui: hospedagem do sistema e do banco de dados, domínio ou subdomínio, correção de erros (falhas em funcionalidades já entregues) e até ${v.horasSuporte ?? 2} (${inteiroExtenso(Number(v.horasSuporte ?? 2))}) hora(s) de suporte por mês para ajustes simples. Horas de suporte não utilizadas não se acumulam para os meses seguintes.`,
       "Custos de serviços de terceiros contratados a pedido do CONTRATANTE (por exemplo, número de WhatsApp, envio de SMS ou e-mail em volume, gateways de pagamento) não estão incluídos e serão informados previamente.",
-      "O atraso superior a 30 (trinta) dias no pagamento da mensalidade autoriza o CONTRATADO a suspender o acesso ao sistema até a regularização, sem perda dos dados do CONTRATANTE.");
+      "O atraso superior a 30 (trinta) dias no pagamento da mensalidade autoriza o CONTRATADO a suspender o acesso ao sistema até a regularização, sem perda dos dados do CONTRATANTE.",
+      soMensal ? "O atraso no pagamento implicará multa de 2% (dois por cento) e juros de 1% (um por cento) ao mês sobre o valor devido." : null,
+      soMensal && Number(v.valorCheio) > 0 ? `Caso o CONTRATANTE deseje adquirir o desenvolvimento do sistema, o valor de referência é de ${valorTxt(v.valorCheio)}, a ser tratado em aditivo ou novo contrato.` : null);
   }
   cl("DOS SERVIÇOS ADICIONAIS",
     `Funcionalidades novas, alterações fora do escopo e horas de suporte além das incluídas serão orçadas previamente e cobradas à parte, com base no valor de ${valorTxt(v.valorHora || 60)} por hora, e só serão executadas após aprovação por escrito (inclusive por mensagem) do CONTRATANTE.`);
@@ -107,7 +114,8 @@ export function clausulas(d) {
   }
   cl("DA PROPRIEDADE INTELECTUAL E DA LICENÇA DE USO",
     "O código-fonte, a arquitetura e os componentes desenvolvidos pertencem ao CONTRATADO, que poderá reutilizá-los em outros projetos, sem incluir dados, marcas ou conteúdos do CONTRATANTE.",
-    `O CONTRATANTE recebe licença de uso do sistema, não exclusiva e intransferível, ${temMensal ? "pelo período em que este contrato estiver vigente" : "por prazo indeterminado"}, para uso em seu próprio negócio.`,
+    `O CONTRATANTE recebe licença de uso do sistema, não exclusiva e intransferível, ${temMensal ? `pelo período em que este contrato estiver vigente${soMensal ? " e a mensalidade estiver em dia" : ""}` : "por prazo indeterminado"}, para uso em seu próprio negócio.`,
+    soMensal ? "Encerrado este contrato, o acesso ao sistema será desativado, assegurada ao CONTRATANTE a exportação de seus dados na forma da cláusula seguinte." : null,
     "A marca, o logotipo, os textos, as imagens e todos os dados cadastrados no sistema pertencem ao CONTRATANTE.");
   cl("DOS DADOS E DA LGPD",
     "O CONTRATADO tratará os dados pessoais cadastrados no sistema apenas para prestar os serviços deste contrato, adotando medidas de segurança adequadas, nos termos da Lei nº 13.709/2018 (LGPD). O CONTRATANTE é o controlador desses dados e responde pela base legal de sua coleta.",
@@ -122,7 +130,9 @@ export function clausulas(d) {
     temMensal
       ? `Este contrato vigora por ${d.vigenciaMeses || 12} (${inteiroExtenso(Number(d.vigenciaMeses) || 12)}) meses a partir da assinatura, renovando-se automaticamente por períodos iguais, salvo aviso em contrário de qualquer das partes com 30 (trinta) dias de antecedência.`
       : "Este contrato vigora até a entrega e o pagamento integral do desenvolvimento.",
-    temMensal ? `A rescisão antecipada pelo CONTRATANTE, sem justa causa, antes de completar o período mínimo de ${d.vigenciaMeses || 12} meses, implicará o pagamento das parcelas do desenvolvimento ainda em aberto.` : null,
+    soMensal
+      ? `Considerando que o desenvolvimento não foi cobrado, a rescisão antecipada pelo CONTRATANTE, sem justa causa, antes de completar o período mínimo de ${fidelidade} meses, implicará multa de ${Number(d.multaRescisao ?? 50)}% (${inteiroExtenso(Number(d.multaRescisao ?? 50))} por cento) sobre a soma das mensalidades que faltarem até o fim desse período.`
+      : temMensal ? `A rescisão antecipada pelo CONTRATANTE, sem justa causa, antes de completar o período mínimo de ${fidelidade} meses, implicará o pagamento das parcelas do desenvolvimento ainda em aberto.` : null,
     "Qualquer parte poderá rescindir o contrato em caso de descumprimento das obrigações pela outra, se não corrigido em 15 (quinze) dias após notificação.");
   if (d.portfolio !== false) {
     cl("DA DIVULGAÇÃO",
@@ -162,7 +172,7 @@ export function gerarPdf(d, numero) {
       pdf.moveDown(0.6);
     };
 
-    pdf.font("Helvetica-Bold").fontSize(13).text("CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DESENVOLVIMENTO DE SOFTWARE", { align: "center" });
+    pdf.font("Helvetica-Bold").fontSize(13).text(d.modelo === "mensal" ? "CONTRATO DE LICENÇA DE USO, HOSPEDAGEM E MANUTENÇÃO DE SOFTWARE" : "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DESENVOLVIMENTO DE SOFTWARE", { align: "center" });
     pdf.moveDown(0.3);
     pdf.font("Helvetica").fontSize(9.5).fillColor("#555555").text(`Contrato nº ${String(numero).padStart(4, "0")}/${new Date().getFullYear()}`, { align: "center" });
     pdf.fillColor("#000000").moveDown(1.2);

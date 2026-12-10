@@ -1,6 +1,6 @@
 {
   "name": "efcsys-precos",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "Tabela de preços e calculadora de projetos da EFCsys com login e contratos (uso pessoal)",
   "type": "module",
