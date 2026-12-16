@@ -1,6 +1,6 @@
 // Login de um usuário só (você), definido nas variáveis da Shard.
 // Entra com nome de usuário OU e-mail + senha. Sessão em cookie assinado (HttpOnly).
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { q } from "./db.js";
 import { confereHash } from "./senha.js";
 
@@ -30,20 +30,37 @@ export function criarSessao() {
   return `${corpo}.${assinar(corpo)}`;
 }
 
-export function sessaoValida(req) {
+// Lê e confere a assinatura do cookie. Devolve { id, exp } ou null. O id (hash do corpo) é o que "Sair" encerra.
+function lerCookie(req) {
   const cookie = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
-  if (!cookie) return false;
+  if (!cookie) return null;
   const [corpo, assinatura] = cookie.slice(COOKIE.length + 1).split(".");
-  if (!corpo || !assinatura) return false;
+  if (!corpo || !assinatura) return null;
   const esperado = Buffer.from(assinar(corpo));
   const recebido = Buffer.from(assinatura);
-  if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) return false;
+  if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) return null;
   try {
-    const { exp } = JSON.parse(Buffer.from(corpo, "base64url").toString());
-    return Number(exp) > Date.now();
+    const exp = Number(JSON.parse(Buffer.from(corpo, "base64url").toString()).exp);
+    if (!(exp > Date.now())) return null;
+    return { id: createHash("sha256").update(corpo).digest("hex"), exp };
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function sessaoValida(req) {
+  const s = lerCookie(req);
+  if (!s) return false;
+  const { rowCount } = await q("SELECT 1 FROM precos_sessoes_encerradas WHERE id = $1", [s.id]);
+  return rowCount === 0;
+}
+
+/** Sair: a sessão deste aparelho deixa de valer no servidor, mesmo que alguém guarde o cookie. */
+export async function encerrarSessao(req) {
+  const s = lerCookie(req);
+  if (!s) return;
+  await q("INSERT INTO precos_sessoes_encerradas (id, expira_em) VALUES ($1, to_timestamp($2 / 1000.0)) ON CONFLICT (id) DO NOTHING", [s.id, s.exp]);
+  await q("DELETE FROM precos_sessoes_encerradas WHERE expira_em < now()");
 }
 
 export function cookieSessao(req, valor, maxAgeSeg) {

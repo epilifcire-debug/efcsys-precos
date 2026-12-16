@@ -69,6 +69,10 @@ export async function migrar(padrao) {
       tentativas integer NOT NULL DEFAULT 0,
       bloqueado_ate timestamptz
     );
+    CREATE TABLE IF NOT EXISTS precos_sessoes_encerradas (
+      id text PRIMARY KEY,
+      expira_em timestamptz NOT NULL
+    );
   `);
 
   // Primeira execução: grava os valores de referência (júnior).

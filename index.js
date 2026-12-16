@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { pool, q, migrar } from "./src/db.js";
 import { PADRAO } from "./src/padrao.js";
-import { configuracaoOk, criarSessao, sessaoValida, cookieSessao, tentarLogin } from "./src/auth.js";
+import { configuracaoOk, criarSessao, sessaoValida, encerrarSessao, cookieSessao, tentarLogin } from "./src/auth.js";
 import { gerarPdf } from "./src/contrato.js";
 
-const VERSAO = "1.2.1";
+const VERSAO = "1.3.0";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -231,12 +231,13 @@ createServer(async (req, res) => {
       return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, criarSessao(), 30 * 24 * 3600) });
     }
     if (caminho === "/api/logout" && req.method === "POST") {
+      await encerrarSessao(req);
       return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, "", 0) });
     }
-    if (caminho === "/api/sessao") return json(res, 200, { logado: sessaoValida(req), versao: VERSAO });
+    if (caminho === "/api/sessao") return json(res, 200, { logado: await sessaoValida(req), versao: VERSAO });
 
     if (caminho.startsWith("/api/")) {
-      if (!sessaoValida(req)) return json(res, 401, { erro: "Faça login de novo." });
+      if (!(await sessaoValida(req))) return json(res, 401, { erro: "Faça login de novo." });
       // Proteção extra contra envio de formulário de outro site.
       if (req.method !== "GET" && req.headers["x-precos"] !== "1") return json(res, 403, { erro: "Requisição recusada." });
       for (const r of rotas) {
