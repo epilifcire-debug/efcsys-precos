@@ -82,6 +82,9 @@
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   .lock { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
   .lock .card { width: min(360px, 100%); text-align: center; }
+  .aviso-versao { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 60; display: flex; align-items: center; gap: 12px;
+    background: var(--surface-2); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+  .aviso-versao span { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: calc(88px + var(--safe-b)); transform: translateX(-50%); background: var(--surface-2);
     border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
@@ -95,7 +98,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const VERSAO = "v1.2.0";
+const VERSAO = "v1.2.1";
 const CACHE_LOCAL = "efcsys-precos:copia";
 
 let estado = null;          // dados vindos do servidor
@@ -711,7 +714,27 @@ function ligar() {
 }
 
 iniciar();
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// Atualização: quando sai versão nova, avisa e só troca quando a pessoa tocar em Atualizar agora.
+function avisarNovaVersao(reg) {
+  if (document.querySelector(".aviso-versao")) return;
+  const el = document.createElement("div");
+  el.className = "aviso-versao"; el.setAttribute("role", "status");
+  el.innerHTML = '<span>Nova versão disponível.</span><button class="primary" type="button">Atualizar agora</button>';
+  el.querySelector("button").onclick = () => { el.querySelector("button").disabled = true; reg.waiting?.postMessage("SKIP_WAITING"); };
+  document.body.appendChild(el);
+}
+if ("serviceWorker" in navigator) window.addEventListener("load", () => {
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!recarregou) { recarregou = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    if (reg.waiting && navigator.serviceWorker.controller) avisarNovaVersao(reg);
+    reg.addEventListener("updatefound", () => {
+      const novo = reg.installing;
+      novo?.addEventListener("statechange", () => { if (novo.state === "installed" && navigator.serviceWorker.controller) avisarNovaVersao(reg); });
+    });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  }).catch(() => {});
+});
 </script>
 
 </body>

@@ -10,7 +10,7 @@ import { PADRAO } from "./src/padrao.js";
 import { configuracaoOk, criarSessao, sessaoValida, cookieSessao, tentarLogin } from "./src/auth.js";
 import { gerarPdf } from "./src/contrato.js";
 
-const VERSAO = "1.2.0";
+const VERSAO = "1.2.1";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -55,7 +55,8 @@ async function lerJson(req) {
   const corpo = await lerCorpo(req, MAX_JSON);
   try { return JSON.parse(corpo.toString() || "{}"); } catch { throw Object.assign(new Error("JSON inválido."), { status: 400 }); }
 }
-const ip = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+// Origem para o limite de login: a cadeia inteira do X-Forwarded-For (o 1º item o cliente pode inventar).
+const ip = (req) => (String(req.headers["x-forwarded-for"] || "").replace(/\s+/g, "") || String(req.socket.remoteAddress || "?")).slice(0, 200);
 const txt = (v, max = 2000) => String(v ?? "").trim().slice(0, max);
 const n = (v) => { const x = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
 const nomeArquivo = (s) => String(s || "contrato").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "contrato";
@@ -185,7 +186,9 @@ rota("GET", "/api/contratos/([\\w-]+)/pdf", async (req, res, [id]) => {
 rota("POST", "/api/contratos/([\\w-]+)/assinado", async (req, res, [id]) => {
   const corpo = await lerCorpo(req, MAX_PDF);
   if (corpo.subarray(0, 5).toString() !== "%PDF-") return json(res, 400, { erro: "Envie o arquivo PDF assinado." });
-  const nome = txt(decodeURIComponent(String(req.headers["x-nome-arquivo"] || "contrato-assinado.pdf")), 200);
+  let nomeBruto = String(req.headers["x-nome-arquivo"] || "contrato-assinado.pdf");
+  try { nomeBruto = decodeURIComponent(nomeBruto); } catch { nomeBruto = "contrato-assinado.pdf"; }
+  const nome = txt(nomeBruto, 200);
   const r = await q(
     "UPDATE precos_contratos SET pdf_assinado=$2, assinado_nome=$3, assinado_em=now(), status='assinado', atualizado_em=now() WHERE id=$1 AND status <> 'cancelado' RETURNING id",
     [id, corpo, nome],

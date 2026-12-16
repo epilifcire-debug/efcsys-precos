@@ -52,25 +52,32 @@ export function cookieSessao(req, valor, maxAgeSeg) {
 }
 
 // Limite de tentativas: 5 erros seguidos bloqueiam por 15 minutos (por IP).
-export async function tentarLogin(ip, login, senha) {
-  const chave = `ip:${ip}`;
-  const { rows } = await q("SELECT tentativas, bloqueado_ate FROM precos_login_tentativas WHERE chave = $1", [chave]);
-  const bloqueio = rows[0]?.bloqueado_ate;
-  if (bloqueio && new Date(bloqueio) > new Date()) return { ok: false, erro: "Muitas tentativas. Tente de novo em alguns minutos." };
-
-  const l = String(login || "").trim().toLowerCase();
-  const ok = Boolean(l) && (l === USUARIO || l === EMAIL) && senhaConfere(senha);
-  if (ok) {
-    await q("DELETE FROM precos_login_tentativas WHERE chave = $1", [chave]);
-    return { ok: true };
-  }
+// Limite de tentativas: 5 erros pela mesma origem ou 10 no total (o app tem um só usuário) travam por 15 minutos.
+// A trava geral vale mesmo se alguém trocar de origem ou de cabeçalho a cada tentativa.
+const LIMITES = { ip: 5, conta: 10 };
+async function registrarErro(chave, limite) {
   await q(
     `INSERT INTO precos_login_tentativas (chave, tentativas) VALUES ($1, 1)
      ON CONFLICT (chave) DO UPDATE SET
        tentativas = CASE WHEN precos_login_tentativas.bloqueado_ate < now() THEN 1 ELSE precos_login_tentativas.tentativas + 1 END,
-       bloqueado_ate = CASE WHEN (CASE WHEN precos_login_tentativas.bloqueado_ate < now() THEN 1 ELSE precos_login_tentativas.tentativas + 1 END) >= 5
+       bloqueado_ate = CASE WHEN (CASE WHEN precos_login_tentativas.bloqueado_ate < now() THEN 1 ELSE precos_login_tentativas.tentativas + 1 END) >= $2
                             THEN now() + interval '15 minutes' ELSE NULL END`,
-    [chave],
+    [chave, limite],
   );
+}
+
+export async function tentarLogin(ip, login, senha) {
+  const chaves = [`ip:${ip}`, "conta"];
+  const { rows } = await q("SELECT 1 FROM precos_login_tentativas WHERE chave = ANY($1) AND bloqueado_ate > now() LIMIT 1", [chaves]);
+  if (rows.length) return { ok: false, erro: "Muitas tentativas. Tente de novo em alguns minutos." };
+
+  const l = String(login || "").trim().toLowerCase();
+  const ok = Boolean(l) && (l === USUARIO || l === EMAIL) && senhaConfere(senha);
+  if (ok) {
+    await q("DELETE FROM precos_login_tentativas WHERE chave = ANY($1)", [chaves]);
+    return { ok: true };
+  }
+  await registrarErro(chaves[0], LIMITES.ip);
+  await registrarErro(chaves[1], LIMITES.conta);
   return { ok: false, erro: "Usuário ou senha incorretos." };
 }
