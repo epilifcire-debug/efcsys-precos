@@ -10,6 +10,8 @@ if (!url) {
 // Shard/Postgres gerenciado costuma exigir SSL; DATABASE_SSL=false desliga (ex.: banco local).
 const ssl = process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: false };
 export const pool = new pg.Pool({ connectionString: url, ssl, max: 5, idleTimeoutMillis: 30000 });
+// Sem isto, reiniciar o banco derruba o app: o erro de uma conexão parada vira exceção não tratada.
+pool.on("error", (e) => console.error("Banco: conexão perdida", e.message));
 
 export const q = (text, params) => pool.query(text, params);
 
