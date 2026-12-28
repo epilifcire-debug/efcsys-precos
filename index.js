@@ -9,8 +9,9 @@ import { pool, q, migrar } from "./src/db.js";
 import { PADRAO } from "./src/padrao.js";
 import { configuracaoOk, criarSessao, sessaoValida, encerrarSessao, cookieSessao, tentarLogin } from "./src/auth.js";
 import { gerarPdf } from "./src/contrato.js";
+import { pedirCodigo, verificarCodigo, confirmarCodigo } from "./src/codigo.js";
 
-const VERSAO = "1.3.1";
+const VERSAO = "1.4.0";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -228,7 +229,22 @@ createServer(async (req, res) => {
       const b = await lerJson(req);
       const r = await tentarLogin(ip(req), b.login, b.senha);
       if (!r.ok) return json(res, 401, { erro: r.erro });
-      return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, criarSessao(), 30 * 24 * 3600) });
+      return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, await criarSessao(), 30 * 24 * 3600) });
+    }
+    // Criar a senha nova com o código de 6 números enviado por e-mail (antes do login).
+    if (caminho.startsWith("/api/senha/") && req.method === "POST") {
+      if (req.headers["x-precos"] !== "1") return json(res, 403, { erro: "Requisição recusada." });
+      const b = await lerJson(req);
+      if (caminho === "/api/senha/pedir") {
+        await pedirCodigo(ip(req), b.login);
+        return json(res, 200, { ok: true, msg: "Se a conta tiver e-mail cadastrado, o código chega em instantes." });
+      }
+      if (caminho === "/api/senha/verificar") { const r = await verificarCodigo(b.codigo); return json(res, r.ok ? 200 : 400, r); }
+      if (caminho === "/api/senha/confirmar") {
+        const r = await confirmarCodigo(b.codigo, b.senha);
+        if (!r.ok) return json(res, 400, r);
+        return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, await criarSessao(), 30 * 24 * 3600) });
+      }
     }
     if (caminho === "/api/logout" && req.method === "POST") {
       await encerrarSessao(req);

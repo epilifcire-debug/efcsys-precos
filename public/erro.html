@@ -2,28 +2,39 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0B0F14" />
 <meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="/icons/favicon-48.png" />
 <title>Página não encontrada · Preços EFCsys</title>
 <style>
-  html, body { margin: 0; min-height: 100dvh; background: #0B0F14; color: #E8EEF5; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; min-height: 100dvh; background: #0B0F14; color: #E8EEF5; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
   main { min-height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; }
-  .card { background: #121821; border: 1px solid #243041; border-radius: 16px; padding: 28px 22px; max-width: 360px; }
-  h1 { font-size: 20px; margin: 12px 0 6px; }
+  .card { background: #121821; border: 1px solid #243041; border-radius: 16px; padding: 28px 22px; width: min(380px, 100%); box-sizing: border-box; }
+  .etiqueta { width: 170px; height: auto; display: block; margin: 0 auto 6px; transform: rotate(-8deg); animation: balanca 3.2s ease-in-out infinite; transform-origin: 2px 20px; }
+  @keyframes balanca { 50% { transform: rotate(-3deg); } }
+  .marca { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; color: #8B98A9; margin-bottom: 10px; }
+  h1 { font-size: 20px; margin: 10px 0 6px; }
   p { color: #8B98A9; margin: 0 0 18px; }
-  a.btn { display: inline-block; background: #06B6D4; color: #032A31; font-weight: 600; text-decoration: none; padding: 12px 18px; border-radius: 10px; }
-  .sign { margin-top: 18px; font-size: 12px; } .sign a { color: #8B98A9; text-decoration: none; }
-  img { width: 56px; height: 56px; border-radius: 50%; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; background: #06B6D4; color: #032A31; font: 600 15px system-ui, sans-serif; text-decoration: none; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; touch-action: manipulation; }
+  .btn:active { transform: scale(.97); }
+  .sign { margin: 18px 0 0; font-size: 12px; } .sign a { color: #8B98A9; text-decoration: none; } .ver { display: block; font-size: 11px; opacity: .7; }
+  @media (prefers-reduced-motion: reduce) { .etiqueta { animation: none; } }
 </style>
 </head>
 <body>
 <main><div class="card">
-  <img src="icons/icon-192.png" alt="" />
-  <h1>Página não encontrada</h1>
-  <p>Este endereço não existe ou você está sem internet.</p>
-  <a class="btn" href="./">Voltar para os preços</a>
-  <p class="sign"><a href="https://www.efcsys.com" target="_blank" rel="noopener">by: efcsys</a></p>
+  <div class="marca"><img src="/icons/logo-256.png" alt="" width="26" height="26" />Preços · EFCsys</div>
+  <svg class="etiqueta" viewBox="0 0 200 110" aria-hidden="true">
+    <path d="M38 6h150a8 8 0 0 1 8 8v82a8 8 0 0 1-8 8H38L6 55z" fill="#121821" stroke="#06B6D4" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="36" cy="55" r="8" fill="#0B0F14" stroke="#06B6D4" stroke-width="3"/>
+    <path d="M36 47 C 26 30, 14 22, 2 20" fill="none" stroke="#8B98A9" stroke-width="2" stroke-linecap="round"/>
+    <text x="118" y="68" text-anchor="middle" font-family="system-ui, sans-serif" font-size="34" font-weight="700" fill="#E8EEF5">404</text>
+  </svg>
+  <h1>Este preço não está na tabela</h1>
+  <p>O endereço não existe no Preços. Volte para a calculadora e siga de lá.</p>
+  <a class="btn" href="/">Voltar para os preços</a>
+  <p class="sign"><a href="https://www.efcsys.com" target="_blank" rel="noopener">by: efcsys</a><span class="ver">v1.4.0</span></p>
 </div></main>
 </body>
 </html>

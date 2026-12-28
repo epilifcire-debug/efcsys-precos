@@ -19,14 +19,24 @@ export function configuracaoOk() {
   return faltando;
 }
 
-function senhaConfere(senha) {
-  return confereHash(senha, SENHA_HASH);
+// Senha que vale: a criada pelo código de e-mail (precos_admin), enquanto o ADMIN_SENHA_HASH da Shard for o mesmo da troca.
+// Trocar o hash na Shard (caminho do Admin Master) faz o env voltar a valer.
+export async function adminAtual() {
+  const r = (await q("SELECT senha_hash, base_env_hash, sessao_versao FROM precos_admin WHERE id = 1")).rows[0];
+  const doBanco = r?.senha_hash && r.base_env_hash === SENHA_HASH;
+  return { hash: doBanco ? r.senha_hash : SENHA_HASH, versao: r?.sessao_versao || 0 };
 }
+export const ENV_HASH = SENHA_HASH;
+export const confereLogin = (login) => {
+  const l = String(login || "").trim().toLowerCase();
+  return Boolean(l) && (l === USUARIO || l === EMAIL);
+};
 
 const assinar = (txt) => createHmac("sha256", SEGREDO).update(txt).digest("base64url");
 
-export function criarSessao() {
-  const corpo = Buffer.from(JSON.stringify({ u: USUARIO || EMAIL, exp: Date.now() + DURACAO_MS })).toString("base64url");
+export async function criarSessao() {
+  const { versao } = await adminAtual();
+  const corpo = Buffer.from(JSON.stringify({ u: USUARIO || EMAIL, v: versao, exp: Date.now() + DURACAO_MS })).toString("base64url");
   return `${corpo}.${assinar(corpo)}`;
 }
 
@@ -40,9 +50,11 @@ function lerCookie(req) {
   const recebido = Buffer.from(assinatura);
   if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) return null;
   try {
-    const exp = Number(JSON.parse(Buffer.from(corpo, "base64url").toString()).exp);
+    const dados = JSON.parse(Buffer.from(corpo, "base64url").toString());
+    const exp = Number(dados.exp);
     if (!(exp > Date.now())) return null;
-    return { id: createHash("sha256").update(corpo).digest("hex"), exp };
+    // Cookie de antes da v1.4 não tem "v": vale como versão 0 (ninguém é deslogado ao publicar).
+    return { id: createHash("sha256").update(corpo).digest("hex"), exp, v: Number(dados.v) || 0 };
   } catch {
     return null;
   }
@@ -51,8 +63,12 @@ function lerCookie(req) {
 export async function sessaoValida(req) {
   const s = lerCookie(req);
   if (!s) return false;
-  const { rowCount } = await q("SELECT 1 FROM precos_sessoes_encerradas WHERE id = $1", [s.id]);
-  return rowCount === 0;
+  // Trocar a senha pelo código soma 1 em sessao_versao e derruba as sessões de todos os aparelhos.
+  const { rows } = await q(
+    "SELECT EXISTS (SELECT 1 FROM precos_sessoes_encerradas WHERE id = $1) AS encerrada, COALESCE((SELECT sessao_versao FROM precos_admin WHERE id = 1), 0) AS versao",
+    [s.id],
+  );
+  return !rows[0].encerrada && rows[0].versao === s.v;
 }
 
 /** Sair: a sessão deste aparelho deixa de valer no servidor, mesmo que alguém guarde o cookie. */
@@ -88,8 +104,7 @@ export async function tentarLogin(ip, login, senha) {
   const { rows } = await q("SELECT 1 FROM precos_login_tentativas WHERE chave = ANY($1) AND bloqueado_ate > now() LIMIT 1", [chaves]);
   if (rows.length) return { ok: false, erro: "Muitas tentativas. Tente de novo em alguns minutos." };
 
-  const l = String(login || "").trim().toLowerCase();
-  const ok = Boolean(l) && (l === USUARIO || l === EMAIL) && senhaConfere(senha);
+  const ok = confereLogin(login) && confereHash(senha, (await adminAtual()).hash);
   if (ok) {
     await q("DELETE FROM precos_login_tentativas WHERE chave = ANY($1)", [chaves]);
     return { ok: true };

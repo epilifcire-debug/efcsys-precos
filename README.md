@@ -9,6 +9,12 @@ Tabela de preços, calculadora, clientes e **contratos** da EFCsys. PWA instalá
 - **Contratos:** gera o PDF do contrato de prestação de serviços; você e o cliente assinam no gov.br; você sobe o PDF assinado e o contrato fica como Assinado (não pode mais ser editado).
 - **Ajustes:** seus dados (aparecem no contrato), valor-hora, padrões do contrato e custos.
 
+## Esqueci a senha (código por e-mail)
+No login, toque em **Esqueceu a senha?**, digite seu usuário ou e-mail e o app manda um código de 6 números para o `ADMIN_EMAIL`. Digite o código, crie a senha nova (8+ caracteres) e você já entra; os outros aparelhos saem da conta.
+- Precisa das variáveis `SMTP_*` (veja o `.env.example`). Com Gmail, use uma senha de app.
+- O código vale 10 minutos, morre com 5 erros e só o último pedido vale (até 3 por hora).
+- Sem acesso ao e-mail: gere um hash novo com `node scripts/gerar-senha.js` e troque o `ADMIN_SENHA_HASH` na Shard. Ao mudar o hash, ele volta a valer no lugar da senha criada pelo código.
+
 ## Assinatura pelo gov.br
 O gov.br não libera integração automática para apps particulares, então o fluxo é:
 1. Baixe o PDF do contrato no app.
@@ -31,7 +37,7 @@ Tudo fica no Postgres. O celular guarda uma cópia da última consulta para abri
 Em Ajustes → Exportar cópia (JSON) você baixa um backup.
 
 ## Nova versão
-Atualize `VERSAO` em `index.js` e `public/index.html`, e `CACHE` em `public/sw.js`.
+Atualize `VERSAO` em `index.js` e `public/index.html`, `version` no `package.json`, a versão em `public/erro.html` e `public/offline.html`, e `CACHE` em `public/sw.js`.
 
 ## Rodar no PC
 ```

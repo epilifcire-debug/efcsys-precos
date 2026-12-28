@@ -75,6 +75,27 @@ export async function migrar(padrao) {
       id text PRIMARY KEY,
       expira_em timestamptz NOT NULL
     );
+    -- Senha criada pelo código de e-mail. base_env_hash: o ADMIN_SENHA_HASH que valia na troca (se mudar na Shard, o env volta a valer).
+    CREATE TABLE IF NOT EXISTS precos_admin (
+      id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      senha_hash text,
+      base_env_hash text,
+      sessao_versao integer NOT NULL DEFAULT 0,
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS precos_codigos_senha (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      codigo_hash text NOT NULL,
+      expira_em timestamptz NOT NULL,
+      tentativas integer NOT NULL DEFAULT 0,
+      usado boolean NOT NULL DEFAULT false,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS precos_codigo_pedidos_ip (
+      ip text NOT NULL,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS precos_codigo_pedidos_ip_idx ON precos_codigo_pedidos_ip (ip, criado_em);
   `);
 
   // Primeira execução: grava os valores de referência (júnior).
