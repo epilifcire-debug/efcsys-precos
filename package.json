@@ -1,12 +1,13 @@
 {
   "name": "efcsys-precos",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Tabela de preços e calculadora de projetos da EFCsys com login e contratos (uso pessoal)",
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test:duas-etapas": "node --test tests/duasEtapas.test.mjs tests/duasEtapas.api.test.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -14,6 +15,7 @@
   "dependencies": {
     "nodemailer": "^7.0.13",
     "pdfkit": "^0.17.2",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "uqr": "^0.1.3"
   }
 }

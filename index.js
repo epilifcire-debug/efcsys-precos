@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { pool, q, migrar } from "./src/db.js";
 import { PADRAO } from "./src/padrao.js";
-import { configuracaoOk, criarSessao, sessaoValida, encerrarSessao, cookieSessao, tentarLogin } from "./src/auth.js";
+import { configuracaoOk, criarSessao, sessaoValida, encerrarSessao, cookieSessao, tentarLogin, de, ID_ADMIN, COOKIE_ETAPA, etapaNecessaria, valorCookie, conferirSenha, contaAdmin } from "./src/auth.js";
+import { ErroDuasEtapas, ENTRE_DE_NOVO, ERRADO } from "./src/duasEtapas.js";
 import { gerarPdf } from "./src/contrato.js";
 import { pedirCodigo, verificarCodigo, confirmarCodigo } from "./src/codigo.js";
 
-const VERSAO = "1.4.0";
+const VERSAO = "1.5.0";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -62,6 +63,75 @@ const txt = (v, max = 2000) => String(v ?? "").trim().slice(0, max);
 const n = (v) => { const x = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
 const nomeArquivo = (s) => String(s || "contrato").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "contrato";
 
+/* ---------------- duas etapas (Google Authenticator) ---------------- */
+async function tx(fn) {
+  const c = await pool.connect();
+  try { await c.query("BEGIN"); const r = await fn(c); await c.query("COMMIT"); return r; }
+  catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; }
+  finally { c.release(); }
+}
+const SESSAO_SEG = 30 * 24 * 3600;
+/** Senha certa (login ou senha nova pelo código): abre a etapa do autenticador ou já entra. */
+async function depoisDaSenha(req, res, aceitaEtapas) {
+  const etapa = await etapaNecessaria();
+  if (!etapa) return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, await criarSessao(), SESSAO_SEG) });
+  if (!aceitaEtapas) return json(res, 401, { erro: "Feche e abra o app de novo para atualizar antes de entrar." }); // PWA antigo sem a tela do código
+  const token = await tx((c) => de.novaEtapa(c, ID_ADMIN, etapa));
+  json(res, 200, { etapa }, { "Set-Cookie": cookieSessao(req, token, 600, COOKIE_ETAPA) });
+}
+/** Etapa "cadastrar" aberta depois da senha, ou a sessão do Perfil (com a senha conferida antes). */
+async function quemCadastra(c, req) {
+  const e = await de.lerEtapa(c, valorCookie(req, COOKIE_ETAPA), "cadastrar");
+  if (e) return { de: e.token_hash, etapa: e };
+  if (!(await sessaoValida(req))) throw new ErroDuasEtapas(401, "Faça login de novo.");
+  return { de: null };
+}
+const novaVersaoSessao = (c) => c.query(`INSERT INTO precos_admin (id, sessao_versao) VALUES (1, 1)
+  ON CONFLICT (id) DO UPDATE SET sessao_versao = precos_admin.sessao_versao + 1, atualizado_em = now()`);
+
+const rotasEtapa = {
+  "GET /api/etapa": async (req, res) => {
+    const t = valorCookie(req, COOKIE_ETAPA);
+    const etapa = await tx(async (c) => ((await de.lerEtapa(c, t, "codigo")) ? "codigo" : (await de.lerEtapa(c, t, "cadastrar")) ? "cadastrar" : null));
+    json(res, 200, { etapa });
+  },
+  "POST /api/etapa/confirmar": async (req, res) => {
+    const { codigo } = await lerJson(req);
+    const ok = await tx(async (c) => {
+      const e = await de.lerEtapa(c, valorCookie(req, COOKIE_ETAPA), "codigo");
+      if (!e) throw new ErroDuasEtapas(400, ENTRE_DE_NOVO);
+      if (!(await de.segundaEtapa(c, ID_ADMIN, codigo))) { await de.errouEtapa(c, e); return false; }
+      await de.fecharEtapa(c, e);
+      return true;
+    });
+    if (!ok) throw new ErroDuasEtapas(400, ERRADO);
+    json(res, 200, { ok: true }, { "Set-Cookie": [cookieSessao(req, await criarSessao(true), SESSAO_SEG), cookieSessao(req, "", 0, COOKIE_ETAPA)] });
+  },
+  "POST /api/duas-etapas/iniciar": async (req, res) => {
+    const b = await lerJson(req);
+    const r = await tx(async (c) => {
+      const quem = await quemCadastra(c, req);
+      if (!quem.de) { const s = await conferirSenha(ip(req), b.senha); if (!s.ok) return { erro: s.erro }; }
+      return { qr: await de.iniciar(c, ID_ADMIN, contaAdmin(), { de: quem.de, codigoAtual: b.codigo }) };
+    });
+    if (r.erro) throw new ErroDuasEtapas(400, r.erro);
+    if (!r.qr) throw new ErroDuasEtapas(400, ERRADO);
+    json(res, 200, r.qr);
+  },
+  "POST /api/duas-etapas/ativar": async (req, res) => {
+    const { codigo } = await lerJson(req);
+    const reserva = await tx(async (c) => {
+      const quem = await quemCadastra(c, req);
+      const lista = await de.ativar(c, ID_ADMIN, quem.de, codigo);
+      if (!lista) { if (quem.etapa) await de.errouEtapa(c, quem.etapa); return null; }
+      await novaVersaoSessao(c); // derruba as sessões dos outros aparelhos
+      return lista;
+    });
+    if (!reserva) throw new ErroDuasEtapas(400, ERRADO);
+    json(res, 200, { reserva }, { "Set-Cookie": [cookieSessao(req, await criarSessao(true), SESSAO_SEG), cookieSessao(req, "", 0, COOKIE_ETAPA)] });
+  },
+};
+
 /* ---------------- estado completo ---------------- */
 async function estado() {
   const [config, tipos, custos, clientes, contratos] = await Promise.all([
@@ -88,6 +158,7 @@ const rotas = [];
 const rota = (metodo, padrao, fn) => rotas.push({ metodo, padrao: new RegExp(`^${padrao}$`), fn });
 
 rota("GET", "/api/estado", async (req, res) => json(res, 200, await estado()));
+rota("GET", "/api/duas-etapas", async (req, res) => json(res, 200, await de.resumo(pool, ID_ADMIN)));
 
 rota("PUT", "/api/config", async (req, res) => {
   const b = await lerJson(req);
@@ -216,6 +287,7 @@ async function arquivo(caminho) {
 
 /* ---------------- servidor ---------------- */
 await migrar(PADRAO);
+await q(de.ddl); // tabelas das duas etapas (idempotente)
 createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   const caminho = url.pathname;
@@ -229,7 +301,12 @@ createServer(async (req, res) => {
       const b = await lerJson(req);
       const r = await tentarLogin(ip(req), b.login, b.senha);
       if (!r.ok) return json(res, 401, { erro: r.erro });
-      return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, await criarSessao(), 30 * 24 * 3600) });
+      return await depoisDaSenha(req, res, b.etapas === true);
+    }
+    const etapa = rotasEtapa[`${req.method} ${caminho}`];
+    if (etapa) {
+      if (req.method !== "GET" && req.headers["x-precos"] !== "1") return json(res, 403, { erro: "Requisição recusada." });
+      return await etapa(req, res);
     }
     // Criar a senha nova com o código de 6 números enviado por e-mail (antes do login).
     if (caminho.startsWith("/api/senha/") && req.method === "POST") {
@@ -243,7 +320,7 @@ createServer(async (req, res) => {
       if (caminho === "/api/senha/confirmar") {
         const r = await confirmarCodigo(b.codigo, b.senha);
         if (!r.ok) return json(res, 400, r);
-        return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, await criarSessao(), 30 * 24 * 3600) });
+        return await depoisDaSenha(req, res, true); // senha nova não pula o código do autenticador
       }
     }
     if (caminho === "/api/logout" && req.method === "POST") {

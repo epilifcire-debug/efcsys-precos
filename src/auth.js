@@ -1,8 +1,9 @@
 // Login de um usuário só (você), definido nas variáveis da Shard.
 // Entra com nome de usuário OU e-mail + senha. Sessão em cookie assinado (HttpOnly).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { q } from "./db.js";
+import { q, pool } from "./db.js";
 import { confereHash } from "./senha.js";
+import { criarDuasEtapas, lerModo } from "./duasEtapas.js";
 
 const USUARIO = (process.env.ADMIN_USUARIO || "").trim().toLowerCase();
 const EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
@@ -10,6 +11,16 @@ const SENHA_HASH = (process.env.ADMIN_SENHA_HASH || "").trim(); // formato scryp
 const SEGREDO = process.env.SESSION_SECRET || "";
 const DURACAO_MS = 30 * 24 * 3600 * 1000; // 30 dias
 export const COOKIE = "precos_sessao";
+export const COOKIE_ETAPA = "precos_etapa";
+// O app tem um usuário só (o Admin Master). Duas etapas com Google Authenticator: docs/projetos/duas-etapas.md.
+export const ID_ADMIN = "admin";
+export const de = criarDuasEtapas({ prefixo: "precos_", segredoApp: SEGREDO || "x".repeat(16), emissor: "Preços EFCsys", modo: lerModo(process.env.DUAS_ETAPAS) });
+export const contaAdmin = () => USUARIO || EMAIL;
+/** Senha certa: precisa do código do autenticador (ou de cadastrar o celular)? null = entra direto. */
+export async function etapaNecessaria() {
+  const cad = await de.cadastrado(pool, ID_ADMIN);
+  return de.cobrado(true, cad) ? (cad ? "codigo" : "cadastrar") : null;
+}
 
 export function configuracaoOk() {
   const faltando = [];
@@ -34,9 +45,10 @@ export const confereLogin = (login) => {
 
 const assinar = (txt) => createHmac("sha256", SEGREDO).update(txt).digest("base64url");
 
-export async function criarSessao() {
+/** duasEtapas: a sessão nasceu depois do código do autenticador. */
+export async function criarSessao(duasEtapas = false) {
   const { versao } = await adminAtual();
-  const corpo = Buffer.from(JSON.stringify({ u: USUARIO || EMAIL, v: versao, exp: Date.now() + DURACAO_MS })).toString("base64url");
+  const corpo = Buffer.from(JSON.stringify({ u: USUARIO || EMAIL, v: versao, exp: Date.now() + DURACAO_MS, ...(duasEtapas ? { d: 1 } : {}) })).toString("base64url");
   return `${corpo}.${assinar(corpo)}`;
 }
 
@@ -54,7 +66,7 @@ function lerCookie(req) {
     const exp = Number(dados.exp);
     if (!(exp > Date.now())) return null;
     // Cookie de antes da v1.4 não tem "v": vale como versão 0 (ninguém é deslogado ao publicar).
-    return { id: createHash("sha256").update(corpo).digest("hex"), exp, v: Number(dados.v) || 0 };
+    return { id: createHash("sha256").update(corpo).digest("hex"), exp, v: Number(dados.v) || 0, d: dados.d === 1 };
   } catch {
     return null;
   }
@@ -65,10 +77,12 @@ export async function sessaoValida(req) {
   if (!s) return false;
   // Trocar a senha pelo código soma 1 em sessao_versao e derruba as sessões de todos os aparelhos.
   const { rows } = await q(
-    "SELECT EXISTS (SELECT 1 FROM precos_sessoes_encerradas WHERE id = $1) AS encerrada, COALESCE((SELECT sessao_versao FROM precos_admin WHERE id = 1), 0) AS versao",
-    [s.id],
+    `SELECT EXISTS (SELECT 1 FROM precos_sessoes_encerradas WHERE id = $1) AS encerrada, COALESCE((SELECT sessao_versao FROM precos_admin WHERE id = 1), 0) AS versao,
+            EXISTS (SELECT 1 FROM precos_duas_etapas WHERE user_id = $2 AND ativo_em IS NOT NULL) AS cadastrado`,
+    [s.id, ID_ADMIN],
   );
-  return !rows[0].encerrada && rows[0].versao === s.v;
+  // sessão sem a segunda etapa não vale quando o código é cobrado (cadastrado, ou modo obrigatoria)
+  return !rows[0].encerrada && rows[0].versao === s.v && (s.d || !de.cobrado(true, rows[0].cadastrado));
 }
 
 /** Sair: a sessão deste aparelho deixa de valer no servidor, mesmo que alguém guarde o cookie. */
@@ -79,9 +93,21 @@ export async function encerrarSessao(req) {
   await q("DELETE FROM precos_sessoes_encerradas WHERE expira_em < now()");
 }
 
-export function cookieSessao(req, valor, maxAgeSeg) {
+export function cookieSessao(req, valor, maxAgeSeg, nome = COOKIE) {
   const https = req.headers["x-forwarded-proto"] === "https" || process.env.NODE_ENV === "production";
-  return `${COOKIE}=${valor}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeg}${https ? "; Secure" : ""}`;
+  return `${nome}=${valor}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeg}${https ? "; Secure" : ""}`;
+}
+export const valorCookie = (req, nome) => (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(nome + "="))?.slice(nome.length + 1);
+
+/** Confere a senha de quem já está logado (Perfil > duas etapas), com o mesmo limite do login. */
+export async function conferirSenha(ip, senha) {
+  const chaves = [`ip:${ip}`, "conta"];
+  const { rows } = await q("SELECT 1 FROM precos_login_tentativas WHERE chave = ANY($1) AND bloqueado_ate > now() LIMIT 1", [chaves]);
+  if (rows.length) return { ok: false, erro: "Muitas tentativas. Tente de novo em alguns minutos." };
+  if (confereHash(String(senha ?? ""), (await adminAtual()).hash)) return { ok: true };
+  await registrarErro(chaves[0], LIMITES.ip);
+  await registrarErro(chaves[1], LIMITES.conta);
+  return { ok: false, erro: "Senha incorreta." };
 }
 
 // Limite de tentativas: 5 erros seguidos bloqueiam por 15 minutos (por IP).
