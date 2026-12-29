@@ -12,7 +12,7 @@ import { ErroDuasEtapas, ENTRE_DE_NOVO, ERRADO } from "./src/duasEtapas.js";
 import { gerarPdf } from "./src/contrato.js";
 import { pedirCodigo, verificarCodigo, confirmarCodigo } from "./src/codigo.js";
 
-const VERSAO = "1.5.0";
+const VERSAO = "1.6.0";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB
@@ -20,13 +20,22 @@ const MAX_PDF = 15_000_000; // 15 MB
 
 const TIPOS = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+  ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 };
+// CSP do efcsys-skills (backend/modelo/http.mjs). Entra como Report-Only: só avisa no console; passa a valer numa versão seguinte.
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "font-src 'self' data:", "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'",
+  "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+].join("; ");
 const SEGURANCA = {
+  "Content-Security-Policy-Report-Only": CSP,
+  "Strict-Transport-Security": "max-age=31536000", // sem includeSubDomains: o domínio é dividido entre os apps
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
   "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
 const faltando = configuracaoOk();
@@ -288,13 +297,16 @@ async function arquivo(caminho) {
 /* ---------------- servidor ---------------- */
 await migrar(PADRAO);
 await q(de.ddl); // tabelas das duas etapas (idempotente)
-createServer(async (req, res) => {
+const servidor = createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   const caminho = url.pathname;
   try {
     if (caminho === "/health") {
-      await q("SELECT 1");
-      return json(res, 200, { ok: true, versao: VERSAO });
+      // Prazo curto: banco fora responde 503 em até 3 s (a versão é a do app, usada pelo aviso de atualização).
+      let prazo;
+      const ok = await Promise.race([q("SELECT 1").then(() => true, () => false), new Promise((r) => { prazo = setTimeout(() => r(false), 3000); })]);
+      clearTimeout(prazo);
+      return json(res, ok ? 200 : 503, { ok, versao: VERSAO });
     }
 
     if (caminho === "/api/login" && req.method === "POST") {
@@ -350,7 +362,8 @@ createServer(async (req, res) => {
       return res.end(req.method === "HEAD" ? undefined : erro?.corpo);
     }
     const ext = extname(achado.alvo);
-    const semCache = ext === ".html" || achado.alvo.endsWith("sw.js") || ext === ".webmanifest";
+    // .js sem cache longo: o index.html novo nunca carrega um app.js antigo guardado no aparelho.
+    const semCache = ext === ".html" || ext === ".js" || ext === ".webmanifest";
     res.writeHead(200, { "Content-Type": TIPOS[ext] || "application/octet-stream", "Cache-Control": semCache ? "no-cache" : "public, max-age=604800", ...SEGURANCA });
     res.end(req.method === "HEAD" ? undefined : achado.corpo);
   } catch (e) {
@@ -361,3 +374,17 @@ createServer(async (req, res) => {
 }).listen(PORTA, () => {
   console.log(`Preços EFCsys v${VERSAO} na porta ${PORTA}`);
 });
+
+// Encerramento calmo (atualização na Shard): termina os pedidos em andamento, fecha o banco e sai; no máximo 8 s.
+let saindo = false;
+async function encerrar(sinal) {
+  if (saindo) return;
+  saindo = true;
+  console.log(`Encerrando (${sinal})…`);
+  const forcar = setTimeout(() => { servidor.closeAllConnections(); process.exit(1); }, 8000);
+  await new Promise((ok) => { servidor.close(ok); servidor.closeIdleConnections(); });
+  await pool.end().catch((e) => console.error("Banco ao encerrar:", e.message));
+  clearTimeout(forcar);
+  process.exit(0);
+}
+for (const s of ["SIGTERM", "SIGINT"]) process.once(s, () => encerrar(s));

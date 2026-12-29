@@ -33,11 +33,12 @@ O gov.br não libera integração automática para apps particulares, então o f
 6. Abra no celular, entre e toque em **Instalar app**.
 
 ## Dados
+Mapa dos dados pessoais (LGPD): `docs/dados.md`.
 Tudo fica no Postgres. O celular guarda uma cópia da última consulta para abrir sem internet (só leitura).
 Em Ajustes → Exportar cópia (JSON) você baixa um backup.
 
 ## Nova versão
-Atualize `VERSAO` em `index.js` e `public/index.html`, `version` no `package.json`, a versão em `public/erro.html` e `public/offline.html`, e `CACHE` em `public/sw.js`.
+Atualize `VERSAO` em `index.js` e `public/app.js`, `version` no `package.json`, a versão em `public/erro.html` e `public/offline.html`, e `CACHE` em `public/sw.js` (arquivo novo em `public/` entra também em `ARQUIVOS`).
 
 ## Rodar no PC
 ```
