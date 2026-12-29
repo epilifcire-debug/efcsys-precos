@@ -107,6 +107,7 @@ export async function confirmarCodigo(codigo, senha) {
        ON CONFLICT (id) DO UPDATE SET senha_hash = $1, base_env_hash = $2, sessao_versao = precos_admin.sessao_versao + 1, atualizado_em = now()`,
       [gerarHash(senha), ENV_HASH],
     );
+    await cli.query("DELETE FROM precos_etapas_pendentes"); // etapas abertas com a senha antiga deixam de valer
     await cli.query("COMMIT");
     return { ok: true };
   } catch (e) { await cli.query("ROLLBACK").catch(() => {}); throw e; } finally { cli.release(); }

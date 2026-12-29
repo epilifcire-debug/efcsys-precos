@@ -476,7 +476,7 @@ function montarCard(modo, msg) {
   if (modo === "recuperar") return montarRecuperar(form);
   if (modo === "codigo") return montarCodigo(form);
   if (modo === "etapa") return montarEtapa(form);
-  if (modo === "cadastrar") return montarCadastro(form, null, (b) => entrarNoPainel(b));
+  if (modo === "cadastrar") { form.onsubmit = (e) => e.preventDefault(); return montarCadastro(form, null, (b) => entrarNoPainel(b)); }
   $("#l-esqueci").onclick = (e) => trocarCard("recuperar", e);
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -488,7 +488,7 @@ function montarCard(modo, msg) {
       const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json", "x-precos": "1" }, body: JSON.stringify({ login, senha, etapas: true }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.erro || "Não foi possível entrar.");
-      if (d.etapa) return trocarCard(d.etapa, e.submitter || btn); // falta o código do Google Authenticator (ou cadastrar o celular)
+      if (d.etapa) return trocarCard(d.etapa === "codigo" ? "etapa" : "cadastrar", e.submitter || btn); // falta o código do Google Authenticator (ou cadastrar o celular)
     } catch (err) {
       $("#l-erro").textContent = err.message === "Failed to fetch" ? "Sem internet para entrar." : err.message;
       btn.disabled = false; btn.textContent = "Entrar";
@@ -549,7 +549,7 @@ function montarCodigo(form) {
     const r = await postSenha("confirmar", { codigo, senha: s1 });
     if (!r.ok) { erro(r.erro); btn.disabled = false; btn.textContent = "Salvar e entrar"; return; }
     loginRecuperacao = "";
-    if (r.etapa) return trocarCard(r.etapa, btn); // senha nova não pula o código do autenticador
+    if (r.etapa) return trocarCard(r.etapa === "codigo" ? "etapa" : "cadastrar", btn); // senha nova não pula o código do autenticador
     await entrarNoPainel(btn);
   };
 }
@@ -1133,15 +1133,16 @@ async function montarCartao2fa() {
   $("#d2-abrir").onclick = () => {
     area.innerHTML = `<form id="d2-form" novalidate>
       <label for="d2-senha">Sua senha</label><input id="d2-senha" type="password" autocomplete="current-password" />
-      ${r.ativo ? `<label for="d2-cod">Código atual do autenticador (ou um de reserva)</label><input id="d2-cod" autocomplete="one-time-code" />` : ""}
+      ${r.ativo && r.modo !== "desligada" ? `<label for="d2-cod">Código atual do autenticador (ou um de reserva)</label><input id="d2-cod" autocomplete="one-time-code" />` : ""}
       <p class="small" id="d2-erro" role="alert" style="color:var(--danger);min-height:18px;margin:6px 0 0"></p>
       <div class="actions"><button class="primary" type="submit">Continuar</button></div>
       <div id="c-area"></div></form>`;
     $("#d2-form").onsubmit = async (e) => {
       e.preventDefault();
+      if ($("#d2-form .qr-2fa, #d2-form .reserva-2fa")) return; // o QR já está na tela (Enter no código)
       const senha = $("#d2-senha").value, codigo = $("#d2-cod")?.value.trim();
       if (!senha) return ($("#d2-erro").textContent = "Digite a sua senha.");
-      if (r.ativo && !codigo) return ($("#d2-erro").textContent = "Digite o código atual ou um de reserva.");
+      if (r.ativo && r.modo !== "desligada" && !codigo) return ($("#d2-erro").textContent = "Digite o código atual ou um de reserva.");
       e.submitter && (e.submitter.hidden = true);
       await montarCadastro($("#d2-form"), { senha, codigo }, () => { aviso("Duas etapas ativas."); render(); });
       if ($("#d2-form .chave-2fa, #d2-form .reserva-2fa") === null && e.submitter) e.submitter.hidden = false;
