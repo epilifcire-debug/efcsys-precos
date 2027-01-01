@@ -1,6 +1,6 @@
 // Guarda as telas do app no aparelho (abre sem internet; os dados vêm da última cópia).
 // Ao publicar uma versão nova, troque CACHE (ex.: precos-v1.0.1).
-const CACHE = "precos-v1.6.0";
+const CACHE = "precos-v1.6.1";
 const ARQUIVOS = ["./", "index.html", "erro.html", "offline.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/logo-256.png", "icons/favicon-48.png", "icons/apple-touch-icon.png", "app.js", "etiqueta.js", "fonts/barlow-condensed-600.woff2"];
 
 self.addEventListener("install", (e) => {

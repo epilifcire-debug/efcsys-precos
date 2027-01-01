@@ -12,7 +12,7 @@ import { ErroDuasEtapas, ENTRE_DE_NOVO, ERRADO } from "./src/duasEtapas.js";
 import { gerarPdf } from "./src/contrato.js";
 import { pedirCodigo, verificarCodigo, confirmarCodigo } from "./src/codigo.js";
 
-const VERSAO = "1.6.0";
+const VERSAO = "1.6.1";
 const RAIZ = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORTA = Number(process.env.PORT) || 80;
 const MAX_JSON = 1_000_000; // 1 MB

@@ -1,5 +1,5 @@
 // Preços · EFCsys — app (tela). Script clássico com defer: as funções continuam globais.
-const VERSAO = "v1.6.0";
+const VERSAO = "v1.6.1";
 const CACHE_LOCAL = "efcsys-precos:copia";
 
 let estado = null;          // dados vindos do servidor
@@ -134,15 +134,12 @@ function cardCodigo() {
 
 // Código de 6 números: o input de verdade fica por cima das caixas (colar, teclado numérico e o preenchimento automático funcionam).
 // Estados: digitando | conferindo | erro | ok. Versão sem React do CodigoOtp.jsx do efcsys-skills.
-const VISTO = [[-34, 2], [-22, 13], [-10, 24], [6, 9], [22, -6], [38, -22]];
 function montarOtp(el, aoCompletar) {
   el.className = "otp otp--entrada otp--digitando";
   el.innerHTML = `<input class="otp-input" aria-label="Código de 6 números" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />`
-    + Array.from({ length: 6 }, () => `<div class="otp-caixa" aria-hidden="true"></div>`).join("")
-    + `<svg class="otp-visto" viewBox="0 0 92 64" aria-hidden="true"><path d="M12 34 L36 56 L84 10" /></svg>`;
+    + Array.from({ length: 6 }, () => `<div class="otp-caixa" aria-hidden="true"></div>`).join("");
   const inp = el.querySelector("input"), caixas = [...el.querySelectorAll(".otp-caixa")];
-  const passo = innerWidth <= 360 ? 44 : 48; // caixa + espaço, igual ao CSS
-  caixas.forEach((c, i) => { const [x, y] = VISTO[i]; c.style.setProperty("--i", i); c.style.setProperty("--dx", `${x - (i - 2.5) * passo}px`); c.style.setProperty("--dy", `${y}px`); });
+  caixas.forEach((c, i) => c.style.setProperty("--i", i));
   let estado = "digitando";
   const pintar = () => caixas.forEach((c, i) => {
     const d = inp.value[i] || "";
@@ -235,7 +232,7 @@ function montarEtapa(form) {
     erro(""); otp.definir("conferindo");
     if (!(await enviar(v, () => otp.definir("erro")))) return;
     otp.definir("ok");
-    setTimeout(() => entrarNoPainel($("#e-otp")), reduzMovimento() ? 0 : 1500);
+    setTimeout(() => entrarNoPainel($("#e-otp")), reduzMovimento() ? 0 : 1850);
   });
   $("#e-trocar").onclick = () => {
     reserva = !reserva; erro("");
@@ -281,7 +278,7 @@ async function montarCadastro(form, credenciais, aoFim) {
     const a = await post2fa("/api/duas-etapas/ativar", { codigo: v });
     if (!a.ok) { otp.definir("erro"); erro(a.erro); return; }
     otp.definir("ok");
-    setTimeout(() => mostrarReserva(area, a.reserva, aoFim), reduzMovimento() ? 0 : 1500);
+    setTimeout(() => mostrarReserva(area, a.reserva, aoFim), reduzMovimento() ? 0 : 1850);
   });
 }
 function mostrarReserva(area, codigos, aoFim) {
@@ -350,7 +347,7 @@ function montarCodigo(form) {
       $("#f-login h2").textContent = "Crie a senha nova";
       $("#o-info").textContent = "Código certo. Agora escolha a senha nova.";
       $("#o-senha").focus();
-    }, reduzMovimento() ? 0 : 1650);
+    }, reduzMovimento() ? 0 : 1850);
   });
   const reenviar = $("#o-reenviar");
   const esperar = (seg) => { reenviar.disabled = true; setTimeout(() => (reenviar.disabled = false), seg * 1000); };
